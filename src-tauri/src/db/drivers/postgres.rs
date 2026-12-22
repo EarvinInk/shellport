@@ -10,9 +10,12 @@
 //! statements break, so "pooler mode" skips them: schema lookups always use
 //! unnamed statements (`query_typed`), and query results come back as text.
 
+use crate::db::edit::{self, Origin, Source, Style, TableColumn, TableInfo};
+use crate::db::plan::{self, Plan};
 use crate::db::{
-    quote_ident, risk, Capabilities, Cell, ColumnMeta, ConnectParams, DbDriver, DbEngine,
-    DbSession, EngineInfo, QueryOutput, SchemaNode, SslMode, StatementResult, TxState,
+    quote_ident, risk, Capabilities, Cell, ColumnMeta, Completions, ConnectParams, DbDriver,
+    DbEngine, DbSession, EngineInfo, QueryOutput, SchemaNode, SslMode, StatementResult, TxState,
+    COMPLETION_LIMIT,
 };
 use anyhow::{anyhow, bail, Result};
 use async_trait::async_trait;
@@ -190,13 +193,18 @@ impl PgSession {
             .collect())
     }
 
-    /// Column types of a single statement, when it can be prepared.
-    async fn column_types(&self, sql: &str) -> Vec<Type> {
+    /// Column types of a single statement, when it can be prepared, and the
+    /// (table oid, column number) each column comes from.
+    async fn column_types(&self, sql: &str) -> Vec<(Type, Option<(u32, i16)>)> {
         if self.pooler.load(Ordering::Relaxed) {
             return Vec::new();
         }
         match self.client.prepare(sql).await {
-            Ok(st) => st.columns().iter().map(|c| c.type_().clone()).collect(),
+            Ok(st) => st
+                .columns()
+                .iter()
+                .map(|c| (c.type_().clone(), c.table_oid().zip(c.column_id())))
+                .collect(),
             Err(e) => {
                 let msg = e.to_string();
                 if msg.contains("prepared statement")
@@ -221,6 +229,10 @@ const SYSTEM_SCHEMAS: &str = "('pg_catalog', 'information_schema')";
 
 #[async_trait]
 impl DbSession for PgSession {
+    fn engine(&self) -> DbEngine {
+        DbEngine::Postgres
+    }
+
     fn server_version(&self) -> String {
         self.version.clone()
     }
@@ -379,11 +391,11 @@ impl DbSession for PgSession {
 
     async fn query(&self, sql: &str, row_limit: usize) -> Result<QueryOutput> {
         let started = Instant::now();
-        if self.read_only_client_check && !risk::is_read_only(sql) {
+        if self.read_only_client_check && !risk::is_read_only(sql, DbEngine::Postgres) {
             bail!("this connection is read-only; only queries that read data can run");
         }
         self.notices.lock().clear();
-        let types = self.column_types(sql).await;
+        let (types, from): (Vec<_>, Vec<_>) = self.column_types(sql).await.into_iter().unzip();
         let tx_before = self.tx_state().await.unwrap_or(TxState::Idle);
 
         // A single plain query is read through a cursor, so the server stops
@@ -391,9 +403,10 @@ impl DbSession for PgSession {
         let cursor = if tx_before == TxState::Failed {
             None
         } else {
-            risk::as_cursor_query(sql)
+            risk::as_cursor_query(sql, DbEngine::Postgres)
         };
-        let results = match cursor {
+        let plain = cursor.is_some();
+        let mut results = match cursor {
             Some(q) => {
                 let own_tx = tx_before == TxState::Idle;
                 let prefix = format!(
@@ -431,6 +444,11 @@ impl DbSession for PgSession {
             }
             None => self.run_script(sql, &types, row_limit).await?,
         };
+        if plain && !from.is_empty() && edit::plausible(sql, DbEngine::Postgres) {
+            if let Some(r) = results.first_mut() {
+                r.source = self.source(sql, &from).await;
+            }
+        }
         let tx = self.tx_state().await.unwrap_or(TxState::Idle);
         let notices = std::mem::take(&mut *self.notices.lock());
         Ok(QueryOutput {
@@ -486,9 +504,367 @@ impl DbSession for PgSession {
             Err(e) => Err(pg_err(e)),
         }
     }
+
+    async fn completions(&self) -> Result<Completions> {
+        let schema = self.lookup("SELECT current_schema()::text", &[]).await?;
+        let rows = self
+            .lookup(
+                &format!(
+                    "SELECT n.nspname::text, c.relname::text, a.attname::text FROM pg_class c \
+                     JOIN pg_namespace n ON n.oid = c.relnamespace \
+                     JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
+                     WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND n.nspname NOT IN {SYSTEM_SCHEMAS} \
+                     AND n.nspname NOT LIKE 'pg\\_toast%' AND n.nspname NOT LIKE 'pg\\_temp%' \
+                     ORDER BY 1, 2, a.attnum LIMIT {COMPLETION_LIMIT}"
+                ),
+                &[],
+            )
+            .await?;
+        Ok(Completions::collect(
+            schema.first().map(|r| col(r, 0)).unwrap_or_default(),
+            rows.iter().map(|r| (col(r, 0), col(r, 1), col(r, 2))),
+        ))
+    }
+
+    async fn definition(&self, path: &[String]) -> Result<String> {
+        match path {
+            [schema, folder, name] if folder == "tables" => {
+                self.table_definition(schema, name).await
+            }
+            [schema, folder, name] if folder == "views" => {
+                let rows = self
+                    .lookup(
+                        "SELECT c.relkind::text, pg_get_viewdef(c.oid, true), \
+                         (SELECT string_agg(pg_get_indexdef(i.indexrelid) || ';', chr(10)) FROM pg_index i WHERE i.indrelid = c.oid) \
+                         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2",
+                        &[schema, name],
+                    )
+                    .await?;
+                let r = rows
+                    .first()
+                    .ok_or_else(|| anyhow!("the view was not found"))?;
+                let mut sql = format!(
+                    "CREATE {} {}.{} AS\n{}",
+                    if col(r, 0) == "m" {
+                        "MATERIALIZED VIEW"
+                    } else {
+                        "OR REPLACE VIEW"
+                    },
+                    quote_ident(schema),
+                    quote_ident(name),
+                    col(r, 1)
+                );
+                if let Some(i) = &r[2] {
+                    sql.push_str(&format!("\n\n{i}"));
+                }
+                Ok(sql)
+            }
+            [schema, folder, name] if folder == "functions" => {
+                let rows = self
+                    .lookup(
+                        "SELECT pg_get_functiondef(p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+                         WHERE n.nspname = $1 AND p.proname = $2 AND p.prokind IN ('f', 'p') ORDER BY p.oid",
+                        &[schema, name],
+                    )
+                    .await?;
+                if rows.is_empty() {
+                    bail!("the function was not found");
+                }
+                let all: Vec<_> = rows
+                    .iter()
+                    .map(|r| format!("{};", col(r, 0).trim_end()))
+                    .collect();
+                Ok(all.join("\n\n"))
+            }
+            _ => bail!("only tables, views and functions have a CREATE statement"),
+        }
+    }
+
+    async fn explain(&self, sql: &str, analyze: bool) -> Result<Plan> {
+        let sql = plan::target(sql, DbEngine::Postgres, analyze)?;
+        // Measuring runs the query: make sure it can't write anything, not
+        // even through a function it calls.
+        let guard = analyze && self.tx_state().await? == TxState::Idle;
+        let prefix = format!(
+            "{}EXPLAIN (FORMAT JSON{}) ",
+            if guard { "BEGIN READ ONLY; " } else { "" },
+            if analyze { ", ANALYZE, BUFFERS" } else { "" }
+        );
+        let res = self
+            .first_column(&format!(
+                "{prefix}{sql}{}",
+                if guard { "; ROLLBACK" } else { "" }
+            ))
+            .await;
+        match res {
+            Ok(rows) => plan::postgres(rows.concat()),
+            Err(e) => {
+                if guard {
+                    let _ = self.client.simple_query("ROLLBACK").await;
+                }
+                Err(shift_position(pg_err(e), prefix.chars().count() as u32))
+            }
+        }
+    }
+
+    async fn table_info(&self, schema: &str, table: &str) -> Result<TableInfo> {
+        let rows = self
+            .lookup(
+                "SELECT a.attname::text, format_type(a.atttypid, a.atttypmod), \
+                 EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY(i.indkey))::text, \
+                 a.attnotnull::text, pg_get_expr(d.adbin, d.adrelid), (a.attgenerated <> '' OR a.attidentity = 'a')::text, \
+                 (t.typcategory = 'N')::text, (t.typname = 'bytea')::text, a.attidentity::text \
+                 FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 JOIN pg_type t ON t.oid = a.atttypid LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum \
+                 WHERE n.nspname = $1 AND c.relname = $2 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
+                &[schema, table],
+            )
+            .await?;
+        let yes = |r: &[Option<String>], i| col(r, i) == "true";
+        Ok(TableInfo::new(
+            schema,
+            table,
+            rows.iter()
+                .map(|r| TableColumn {
+                    name: col(r, 0),
+                    type_name: col(r, 1),
+                    primary_key: yes(r, 2),
+                    nullable: !yes(r, 3),
+                    default: if col(r, 8).is_empty() {
+                        r[4].clone()
+                    } else {
+                        Some("identity".into())
+                    },
+                    generated: yes(r, 5),
+                    numeric: yes(r, 6),
+                    binary: yes(r, 7),
+                })
+                .collect(),
+        ))
+    }
+
+    async fn style(&self) -> Result<Style> {
+        Ok(Style {
+            engine: DbEngine::Postgres,
+            plain_backslash: false,
+        })
+    }
+
+    async fn execute(&self, stmts: &[String]) -> Result<Vec<u64>> {
+        // One round trip for all of them: they may cross a slow tunnel.
+        let msgs = self
+            .client
+            .simple_query(&stmts.join(";\n"))
+            .await
+            .map_err(pg_err)?;
+        Ok(msgs
+            .iter()
+            .filter_map(|m| match m {
+                SimpleQueryMessage::CommandComplete(n) => Some(*n),
+                _ => None,
+            })
+            .collect())
+    }
 }
 
 impl PgSession {
+    /// Look up the table behind a result's columns.
+    async fn source(&self, sql: &str, from: &[Option<(u32, i16)>]) -> Option<Source> {
+        let oid = from.iter().flatten().next()?.0;
+        if from.iter().flatten().any(|f| f.0 != oid) {
+            return None;
+        }
+        let rows = self
+            .lookup(
+                "SELECT n.nspname::text, c.relname::text, a.attnum::text, a.attname::text \
+                 FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid \
+                 JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 WHERE c.oid = $1::text::oid AND c.relkind IN ('r', 'p') AND a.attnum > 0",
+                &[&oid.to_string()],
+            )
+            .await
+            .ok()?;
+        let origins = from
+            .iter()
+            .map(|f| {
+                let num = f.as_ref()?.1.to_string();
+                let r = rows.iter().find(|r| col(r, 2) == num)?;
+                Some(Origin {
+                    schema: col(r, 0),
+                    table: col(r, 1),
+                    column: col(r, 3),
+                })
+            })
+            .collect();
+        edit::source(sql, DbEngine::Postgres, origins)
+    }
+
+    /// The first column of every row a script returns.
+    async fn first_column(&self, script: &str) -> Result<Vec<String>, tokio_postgres::Error> {
+        Ok(self
+            .client
+            .simple_query(script)
+            .await?
+            .iter()
+            .filter_map(|m| match m {
+                SimpleQueryMessage::Row(r) => r.get(0).map(String::from),
+                _ => None,
+            })
+            .collect())
+    }
+
+    /// PostgreSQL has no SHOW CREATE TABLE, so put it together from the catalog.
+    async fn table_definition(&self, schema: &str, table: &str) -> Result<String> {
+        let name = format!("{}.{}", quote_ident(schema), quote_ident(table));
+        const REL: &str =
+            "(SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+                           WHERE n.nspname = $1 AND c.relname = $2)";
+        let at: [&str; 2] = [schema, table];
+        let head = self
+            .lookup(
+                &format!(
+                    "SELECT c.relkind::text, c.relpersistence::text, pg_get_partkeydef(c.oid), \
+                     pg_get_expr(c.relpartbound, c.oid), \
+                     (SELECT string_agg(i.inhparent::regclass::text, ', ' ORDER BY i.inhseqno) FROM pg_inherits i WHERE i.inhrelid = c.oid), \
+                     obj_description(c.oid, 'pg_class'), \
+                     (SELECT s.srvname::text FROM pg_foreign_table f JOIN pg_foreign_server s ON s.oid = f.ftserver WHERE f.ftrelid = c.oid) \
+                     FROM pg_class c WHERE c.oid = {REL}"
+                ),
+                &at,
+            )
+            .await?;
+        let head = head
+            .first()
+            .ok_or_else(|| anyhow!("{name} was not found"))?;
+        let cols = self
+            .lookup(
+                &format!(
+                    "SELECT a.attname::text, format_type(a.atttypid, a.atttypmod), a.attnotnull::text, \
+                     pg_get_expr(d.adbin, d.adrelid), a.attidentity::text, a.attgenerated::text, \
+                     pg_get_serial_sequence(quote_ident($1) || '.' || quote_ident($2), a.attname), \
+                     (SELECT quote_ident(cn.nspname) || '.' || quote_ident(co.collname) FROM pg_collation co \
+                      JOIN pg_namespace cn ON cn.oid = co.collnamespace JOIN pg_type t ON t.oid = a.atttypid \
+                      WHERE co.oid = a.attcollation AND a.attcollation <> t.typcollation), \
+                     col_description(a.attrelid, a.attnum) \
+                     FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum \
+                     WHERE a.attrelid = {REL} AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum"
+                ),
+                &at,
+            )
+            .await?;
+        let constraints = self
+            .lookup(
+                &format!(
+                    "SELECT quote_ident(conname), pg_get_constraintdef(oid) FROM pg_constraint \
+                     WHERE conrelid = {REL} AND contype IN ('p', 'u', 'c', 'f', 'x') \
+                     ORDER BY position(contype::text in 'pucxf'), conname"
+                ),
+                &at,
+            )
+            .await?;
+        let after = self
+            .lookup(
+                &format!(
+                    "SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i WHERE i.indrelid = {REL} \
+                     AND NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid AND k.contype IN ('p', 'u', 'x')) \
+                     UNION ALL SELECT pg_get_triggerdef(t.oid) FROM pg_trigger t WHERE t.tgrelid = {REL} AND NOT t.tgisinternal"
+                ),
+                &at,
+            )
+            .await?;
+        let mut lines: Vec<String> = cols
+            .iter()
+            .map(|c| {
+                let mut ty = col(c, 1);
+                let mut default = c[3].clone();
+                let serial = c[6].is_some()
+                    && col(c, 4).is_empty()
+                    && default
+                        .as_deref()
+                        .is_some_and(|d| d.starts_with("nextval("));
+                if serial {
+                    // The sequence comes with the type, so the result can be run.
+                    if let Some(t) = match ty.as_str() {
+                        "integer" => Some("serial"),
+                        "bigint" => Some("bigserial"),
+                        "smallint" => Some("smallserial"),
+                        _ => None,
+                    } {
+                        ty = t.into();
+                        default = None;
+                    }
+                }
+                let mut l = format!("    {} {ty}", quote_ident(&col(c, 0)));
+                if let Some(x) = &c[7] {
+                    l.push_str(&format!(" COLLATE {x}"));
+                }
+                match (col(c, 4).as_str(), col(c, 5).as_str(), default) {
+                    ("a", ..) => l.push_str(" GENERATED ALWAYS AS IDENTITY"),
+                    ("d", ..) => l.push_str(" GENERATED BY DEFAULT AS IDENTITY"),
+                    (_, "s", Some(e)) => l.push_str(&format!(" GENERATED ALWAYS AS ({e}) STORED")),
+                    (_, "v", Some(e)) => l.push_str(&format!(" GENERATED ALWAYS AS ({e}) VIRTUAL")),
+                    (_, _, Some(d)) => l.push_str(&format!(" DEFAULT {d}")),
+                    _ => {}
+                }
+                if col(c, 2) == "true" {
+                    l.push_str(" NOT NULL");
+                }
+                l
+            })
+            .collect();
+        lines.extend(
+            constraints
+                .iter()
+                .map(|c| format!("    CONSTRAINT {} {}", col(c, 0), col(c, 1))),
+        );
+        let kind = match (col(head, 0).as_str(), col(head, 1).as_str()) {
+            ("f", _) => "FOREIGN TABLE",
+            (_, "u") => "UNLOGGED TABLE",
+            (_, "t") => "TEMPORARY TABLE",
+            _ => "TABLE",
+        };
+        let mut sql = match (&head[3], &head[4]) {
+            // A partition takes its columns from the parent.
+            (Some(bound), Some(parent)) => {
+                format!("CREATE {kind} {name} PARTITION OF {parent}\n{bound}")
+            }
+            (_, parents) => {
+                let mut s = format!("CREATE {kind} {name} (\n{}\n)", lines.join(",\n"));
+                if let Some(p) = parents {
+                    s.push_str(&format!("\nINHERITS ({p})"));
+                }
+                s
+            }
+        };
+        if let Some(k) = &head[2] {
+            sql.push_str(&format!("\nPARTITION BY {k}"));
+        }
+        if let Some(s) = &head[6] {
+            sql.push_str(&format!("\nSERVER {}", quote_ident(s)));
+        }
+        sql.push_str(";\n");
+        for a in &after {
+            sql.push_str(&format!("\n{};", col(a, 0)));
+        }
+        let style = self.style().await?;
+        if let Some(c) = &head[5] {
+            sql.push_str(&format!(
+                "\nCOMMENT ON TABLE {name} IS {};",
+                style.string(c)?
+            ));
+        }
+        for c in &cols {
+            if let Some(text) = &c[8] {
+                sql.push_str(&format!(
+                    "\nCOMMENT ON COLUMN {name}.{} IS {};",
+                    quote_ident(&col(c, 0)),
+                    style.string(text)?
+                ));
+            }
+        }
+        Ok(sql.trim_end().to_string())
+    }
+
     /// Run a script over the simple protocol, keeping at most `row_limit` rows
     /// per statement. `types` (if known) apply to every result's columns.
     async fn run_script(
@@ -569,7 +945,7 @@ fn text_to_cell(v: Option<&str>, ty: Option<&Type>) -> Cell {
         Type::BOOL => Cell::Bool(v == "t"),
         Type::INT2 | Type::INT4 | Type::INT8 | Type::OID => v
             .parse()
-            .map(Cell::Int)
+            .map(Cell::int)
             .unwrap_or_else(|_| Cell::Text(v.into())),
         Type::FLOAT4 | Type::FLOAT8 => match v.parse::<f64>() {
             Ok(f) if f.is_finite() => Cell::Float(f),
@@ -748,6 +1124,7 @@ mod tests {
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect::<BTreeMap<_, _>>(),
             read_only,
+            temp: None,
         }
     }
 

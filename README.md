@@ -4,7 +4,7 @@
 
 # Shellport
 
-**SSH, SFTP, Docker and PostgreSQL in one native Linux app.**
+**SSH, SFTP, Docker and databases in one native Linux app.**
 
 Terminals, file transfers, containers, databases and an encrypted secrets vault, all in a single fast desktop window.
 
@@ -99,16 +99,20 @@ Terminals, file transfers, containers, databases and an encrypted secrets vault,
 
 ### Databases
 
-- Built-in **PostgreSQL client**: saved connections, a lazy **schema browser** (schemas, tables, views, functions, columns with types and primary keys), a **SQL editor** and a **result grid**.
+- Built-in client for **PostgreSQL, MySQL, MariaDB and SQLite**: saved connections, a lazy **schema browser** (schemas, tables, views, functions, columns with types and primary keys), a **SQL editor** and a **result grid**.
+- **Autocomplete** for tables and columns that follows aliases and the tables in your query.
+- **Edit rows** in the grid: changes wait until you have reviewed the SQL, then all of them are saved or none.
+- **Explain** shows the query plan as a tree with the slowest step highlighted; *Show CREATE statement* gives a table's definition.
+- **Copy or export** rows as CSV, JSON or INSERT statements.
+- Open a **SQLite file** on this computer, or look into one on a server through a read-only copy.
 - Connect **directly or through any saved SSH host**. The tunnel is private to Shellport (an ephemeral port on 127.0.0.1) and honours jump hosts.
 - Passwords live in the **vault**; TLS modes from *disable* to *verify-full*.
-- Run whole scripts or just the selection (Ctrl+Enter), **cancel** long queries, cap rows per statement, see server notices, copy cells or results as TSV.
-- Paste a **`postgres://` connection string** to fill in a connection; its password goes to the vault.
+- Run whole scripts or just the selection (Ctrl+Enter), **cancel** long queries, cap rows per statement, see server notices.
+- Paste a **connection string** (`postgres://`, `mysql://`, `sqlite:`) to fill in a connection; its password goes to the vault.
 - **Safe on production**: per connection, choose *Confirm risky* (asks before `UPDATE`/`DELETE` without `WHERE`, `DROP`, `TRUNCATE`) or *Read-only*; the connection's colour marks its tabs.
 - An **open-transaction** indicator with Commit / Rollback, and a warning before closing a tab would roll it back.
 - Large results stay fast: only the requested rows leave the server, and the grid draws just what is on screen.
 - Works behind **PgBouncer / Supabase poolers**, and reconnects after a dropped connection without re-running your query.
-- More engines (MySQL, SQLite, …) can be added as drivers; see *Adding a database engine* below.
 
 ### Encrypted vault
 
@@ -203,6 +207,7 @@ It should print `OK` next to the file you downloaded.
 | Ctrl+Shift+F | Search in the terminal or logs |
 | Ctrl+S | Save (remote file editor) |
 | Ctrl+Enter | Run the SQL script or selection (database tab) |
+| Alt+Z | Wrap long lines in the SQL editor |
 | Ctrl+click in terminal output | Copy or open an address, URL or archive name |
 | Middle-click a tab | Close it |
 
@@ -234,6 +239,14 @@ Servers and containers:
 - The system monitor and command suggestions need a Linux server with an ordinary shell. Program names in the connections list need `ss` on the server and show only for your own processes unless you sign in as root.
 - Podman shows the containers of the user you sign in as. Containers run by root need a root login. Over SSH, the server must allow forwarding to Unix sockets (OpenSSH does by default).
 - Command suggestions follow common shell prompts (ending in `$`, `#`, `%`, `>` or `❯`); with an unusual prompt they may not appear.
+
+Databases:
+
+- Editing rows needs a primary key and a plain `SELECT` from one table. It isn't available for views, behind a PostgreSQL pooler, or for MySQL tables without transactions, and binary columns can't be changed. Rows are matched by primary key only: a value someone else changed meanwhile is overwritten.
+- Exports contain the rows that were loaded, up to the row limit.
+- A SQLite file on a server opens as a read-only copy, up to 1 GB, and doesn't follow later changes until you reconnect.
+- *Explain and measure* works for queries that only read, on PostgreSQL, MariaDB and MySQL 8.0.18 or later. SQLite plans have no costs.
+- The `DELIMITER` command of the MySQL client isn't understood.
 
 Files and transfers:
 
@@ -282,6 +295,7 @@ ssh-keygen -t ed25519 -N "" -f dev/test_ed25519   # first time only
 docker compose -f dev/docker-compose.test.yml up -d
 cd src-tauri && cargo run --example smoke          # headless protocol smoke test
 cd src-tauri && cargo test --lib -- --ignored postgres_live   # database driver against the test Postgres
+dev/live-db-test.sh                                # all database drivers; or name some: postgres mysql mariadb
 ```
 
 The compose file also starts PgBouncer in transaction mode on `127.0.0.1:56432` (for `cargo test --lib -- --ignored pgbouncer_live`) and PostgreSQL with demo data (user, password and database `shellport` / `shellport-test` / `shellport`). It is published on `127.0.0.1:55432` for direct connections, and is reachable as host `postgres`, port `5432` through the SSH test host.
@@ -290,7 +304,8 @@ The compose file also starts PgBouncer in transaction mode on `127.0.0.1:56432` 
 src-tauri/src/
   vault/          encrypted vault + keyring integration
   store/          hosts.json, databases.json, settings.json, ~/.ssh/config parser
-  db/             database client: engine-neutral traits, registry, drivers/
+  db/             database client: engine-neutral traits, registry, drivers/,
+                  row edits, query plans
   ssh/            connections, auth, host keys, ProxyJump, port forwards
   known_hosts.rs  known_hosts verification
   term.rs         local PTY / SSH shell / docker exec sessions
@@ -305,13 +320,13 @@ dev/              test containers and icon generator
 
 **Adding a database engine.** Drivers never see SSH: the session layer opens the tunnel and hands them a plain local address. To add one:
 1. add a variant to `DbEngine` in `src-tauri/src/db/mod.rs`;
-2. implement `DbDriver` and `DbSession` in `src-tauri/src/db/drivers/<engine>.rs` (`postgres.rs` is the reference);
+2. implement `DbDriver` and `DbSession` in `src-tauri/src/db/drivers/<engine>.rs` (`postgres.rs` is the reference; `sqlite.rs` shows a file-based engine);
 3. map it in `src-tauri/src/db/registry.rs`;
 4. add its entry (default port, TLS modes, extra fields) to `src/lib/dbEngines.ts`.
 
 Profiles store engine-specific settings in `options`, so the store, tunnel, commands, tabs and result grid need no changes.
 
-Built with [Tauri 2](https://tauri.app) (Rust) and React, using [russh](https://github.com/Eugeny/russh), [tokio-postgres](https://github.com/sfackler/rust-postgres), [bollard](https://github.com/fussybeaver/bollard) and [xterm.js](https://xtermjs.org).
+Built with [Tauri 2](https://tauri.app) (Rust) and React, using [russh](https://github.com/Eugeny/russh), [tokio-postgres](https://github.com/sfackler/rust-postgres), [mysql_async](https://github.com/blackbeam/mysql_async), [rusqlite](https://github.com/rusqlite/rusqlite), [bollard](https://github.com/fussybeaver/bollard) and [xterm.js](https://xtermjs.org).
 
 </details>
 

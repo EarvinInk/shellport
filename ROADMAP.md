@@ -134,12 +134,12 @@ The database client grows on the shared editor, history and Production marker.
 
 | # | Item | Builds on | Why | Size |
 |---|------|-----------|-----|------|
-| M6.1 | **SQL editor on the shared editor:** syntax highlighting; autocomplete for tables and columns that follows aliases and the tables in the query, from the schema already loaded; word-wrap toggle (Alt+Z). Query history comes from M2.5. | M3.2, M2.5 | [sqltools #110][sqltools-110], [Workbench #52917][wb-52917], [CodeMirror][cm-sql], [r/SQL][bk-reddit]. | L |
-| M6.2 | **Copy and export results** as CSV, JSON or INSERT statements, selected rows or all, to the clipboard or a file. | — | [r/SQL][bk-reddit]. | S |
-| M6.3 | **Show a table's CREATE statement** from the right-click menu. | — | [r/SQL][bk-reddit]. | S |
-| M6.4 | **EXPLAIN view:** a readable plan tree with costs and the slowest steps highlighted. | — | [Devart][devart]. | L |
-| M6.5 | **Edit rows in the grid:** pending changes, a preview of the generated SQL, then Save or Discard; needs a primary key; always confirmed on Production connections, refused on Read-only. | 1.1, 1.2, M1.1 | [TablePlus][vibe]. | L |
-| M6.6 | **More engines:** MySQL/MariaDB, then SQLite (local, or over SFTP). | — | The driver design already supports this. | L each |
+| M6.1 ✅ | **SQL editor on the shared editor:** syntax highlighting; autocomplete for tables and columns that follows aliases and the tables in the query, from the schema already loaded; word-wrap toggle (Alt+Z). Query history comes from M2.5. | M3.2, M2.5 | [sqltools #110][sqltools-110], [Workbench #52917][wb-52917], [CodeMirror][cm-sql], [r/SQL][bk-reddit]. | L |
+| M6.2 ✅ | **Copy and export results** as CSV, JSON or INSERT statements, selected rows or all, to the clipboard or a file. | — | [r/SQL][bk-reddit]. | S |
+| M6.3 ✅ | **Show a table's CREATE statement** from the right-click menu. | — | [r/SQL][bk-reddit]. | S |
+| M6.4 ✅ | **EXPLAIN view:** a readable plan tree with costs and the slowest steps highlighted. | — | [Devart][devart]. | L |
+| M6.5 ✅ | **Edit rows in the grid:** pending changes, a preview of the generated SQL, then Save or Discard; needs a primary key; always confirmed on Production connections, refused on Read-only. | 1.1, 1.2, M1.1 | [TablePlus][vibe]. | L |
+| M6.6 ✅ | **More engines:** MySQL/MariaDB, then SQLite (local, or over SFTP). | — | The driver design already supports this. | L each |
 
 ## M7: Bigger bets
 

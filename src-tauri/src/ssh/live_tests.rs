@@ -114,7 +114,44 @@ fn live_connections() {
         sources(&app).await;
         key_setup(&app).await;
         monitor(&app).await;
+        sqlite_copy(&app).await;
     });
+}
+
+/// A SQLite file on the server, in use by another program, opens as a
+/// read-only copy that includes changes still in its write-ahead log.
+async fn sqlite_copy(app: &AppHandle) {
+    let h = save(app, |_| {});
+    let file = std::path::Path::new(&dir()).join("srv/app.db");
+    let writer = rusqlite::Connection::open(&file).unwrap();
+    writer
+        .execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
+             CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT); INSERT INTO t VALUES (1, 'in the log');",
+        )
+        .unwrap();
+    assert!(file.with_extension("db-wal").metadata().unwrap().len() > 0);
+    let c = get_conn(app.clone(), h.id.clone(), 0).await.unwrap();
+    c.exec_capture("cp /srv/live/app.db* ~/").await.unwrap();
+    let mut p: crate::store::databases::DbProfile = serde_json::from_value(serde_json::json!({
+        "id": "f", "name": "f", "engine": "sqlite", "host": "", "port": 0,
+        "database": "~/app.db", "viaHostId": h.id,
+    }))
+    .unwrap();
+    let open = |p: crate::store::databases::DbProfile| async move {
+        crate::db::session::open(app, &p, "live").await
+    };
+    let (s, tunnel) = open(p.clone()).await.unwrap();
+    assert!(tunnel.is_none());
+    let out = s.query("SELECT v FROM t", 10).await.unwrap();
+    let v = serde_json::to_value(&out.results[0].rows[0][0]).unwrap();
+    assert_eq!(v["v"], "in the log");
+    let e = s.query("DELETE FROM t", 10).await.unwrap_err();
+    println!("ok: SQLite file over SFTP; writing: {e:#}");
+    s.close().await;
+    p.database = "/srv/none.db".into();
+    let e = format!("{:#}", open(p).await.err().unwrap());
+    assert!(e.contains("no readable file at /srv/none.db"), "{e}");
 }
 
 /// The system monitor and the list of commands, on a BusyBox server.

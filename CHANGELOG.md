@@ -5,6 +5,12 @@ All notable changes to Shellport are listed here. Versions follow [semantic vers
 ## [Unreleased]
 
 ### Added
+- **MySQL, MariaDB and SQLite** databases, besides PostgreSQL. SQLite files open from this computer, or from a server as a read-only copy fetched over SFTP. `mysql://`, `mariadb://` and `sqlite:` connection strings work too.
+- **Edit rows in the results**: change cells, add and delete rows, review the SQL, then save everything or nothing. Needs a primary key; always asks first, and is off on read-only connections.
+- **SQL autocomplete** for tables and columns, following aliases and the tables in the query, and a word-wrap switch (Alt+Z).
+- **Copy or export results** as CSV, JSON or INSERT statements: the selected rows or all loaded ones, to the clipboard or a file.
+- **Explain**: the query plan as a tree with rows, costs and the slowest step highlighted, estimated or measured.
+- **Show CREATE statement** for tables, views and functions, from the schema tree's right-click menu.
 - **System monitor** beside a terminal: CPU, memory, disks and network with short graphs, and processes and connections when you ask for them. It reads the server over the connection that is already open, only while the panel is visible, and installs nothing.
 - **Podman** in the containers view, on this computer and over SSH, next to Docker. If Podman's API isn't running, Shellport starts it for as long as the view is in use.
 - **Command suggestions** (off by default, per host): while you type a command name, Shellport offers programs found on the server and your saved commands, with a one-line description. Tab fills in the name and never runs it. Your shell history is never read.
