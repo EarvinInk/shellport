@@ -2,7 +2,7 @@
 //! from other tools. Secrets are never exported: hosts that log in with a
 //! vault password or key come out without the secret reference.
 
-use super::hosts::{AuthMethod, Host};
+use super::hosts::{AuthMethod, ForwardKind, Host, Proxy};
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -16,14 +16,36 @@ struct JsonFile {
 const CSV_HEADER: &str =
     "name,group,hostname,port,username,auth,key_file,jump_host,tags,color,production";
 
-/// Hosts without references to this machine's vault.
+/// Hosts without references to this machine's vault, and without anything that
+/// would run a program here, read a password manager, or give the server
+/// access to this computer: a hosts file may come from someone else.
 fn portable(mut h: Host) -> Host {
+    h.pre_connect = None;
+    h.agent_forward = false;
+    h.x11_forward = false;
+    h.suggest_commands = false;
+    h.proxy = match h.proxy {
+        Some(Proxy::Socks5 { address, port, .. }) => Some(Proxy::Socks5 {
+            address,
+            port,
+            username: None,
+            password_secret_id: None,
+        }),
+        _ => None,
+    };
+    for f in &mut h.forwards {
+        f.auto_start &= f.kind != ForwardKind::Remote;
+    }
     h.auth = match h.auth {
-        AuthMethod::Password { .. } => AuthMethod::Password { secret_id: None },
+        AuthMethod::Password { .. } => AuthMethod::Password {
+            secret_id: None,
+            source: None,
+        },
         AuthMethod::VaultKey { .. } => AuthMethod::VaultKey { secret_id: None },
         AuthMethod::KeyFile { path, .. } => AuthMethod::KeyFile {
             path,
             passphrase_secret_id: None,
+            passphrase_source: None,
         },
         AuthMethod::Agent => AuthMethod::Agent,
     };
@@ -123,33 +145,6 @@ fn csv_rows(text: &str) -> Vec<Vec<String>> {
     rows
 }
 
-fn blank_host(name: String) -> Host {
-    Host {
-        id: String::new(),
-        name,
-        group: String::new(),
-        hostname: String::new(),
-        port: 22,
-        username: String::new(),
-        auth: AuthMethod::Agent,
-        jump_host_id: None,
-        docker_socket: None,
-        tags: vec![],
-        color: None,
-        forwards: vec![],
-        keepalive_secs: None,
-        startup_command: None,
-        on_disconnect: Default::default(),
-        tmux_session: false,
-        production: false,
-        notes: None,
-        ssh_config_alias: None,
-        log_terminal: false,
-        favorite_paths: Vec::new(),
-        zmodem: false,
-    }
-}
-
 /// Parsed hosts plus, for each, the *name* of its jump host (resolved later).
 pub struct Imported {
     pub hosts: Vec<Host>,
@@ -235,7 +230,7 @@ pub fn parse(text: &str) -> Result<Imported> {
         let name = Some(get(&r, "name"))
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| hostname.clone());
-        let mut h = blank_host(name);
+        let mut h = Host::blank(name);
         h.hostname = hostname;
         h.group = get(&r, "group");
         h.username = get(&r, "username");
@@ -246,11 +241,15 @@ pub fn parse(text: &str) -> Result<Imported> {
         }
         let key = get(&r, "key_file");
         h.auth = match get(&r, "auth").as_str() {
-            "password" => AuthMethod::Password { secret_id: None },
+            "password" => AuthMethod::Password {
+                secret_id: None,
+                source: None,
+            },
             "vault_key" => AuthMethod::VaultKey { secret_id: None },
             "key_file" | "" if !key.is_empty() => AuthMethod::KeyFile {
                 path: key,
                 passphrase_secret_id: None,
+                passphrase_source: None,
             },
             _ => AuthMethod::Agent,
         };
@@ -279,7 +278,7 @@ mod tests {
     use super::*;
 
     fn host(id: &str, name: &str) -> Host {
-        let mut h = blank_host(name.into());
+        let mut h = Host::blank(name.into());
         h.id = id.into();
         h.hostname = format!("{name}.example.com");
         h
@@ -290,6 +289,7 @@ mod tests {
         let mut a = host("1", "bastion");
         a.auth = AuthMethod::Password {
             secret_id: Some("secret".into()),
+            source: None,
         };
         let mut b = host("2", "web, \"primary\"");
         b.jump_host_id = Some("1".into());
@@ -307,7 +307,50 @@ mod tests {
         );
         assert_eq!(b2.tags, vec!["eu", "web"]);
         assert_eq!(imp.jumps[1].as_deref(), Some("bastion"));
-        assert_eq!(imp.hosts[0].auth, AuthMethod::Password { secret_id: None });
+        assert_eq!(
+            imp.hosts[0].auth,
+            AuthMethod::Password {
+                secret_id: None,
+                source: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_hosts_file_cannot_run_programs_or_open_this_computer() {
+        let mut a = host("1", "a");
+        a.pre_connect = Some("evil".into());
+        a.proxy = Some(Proxy::Command {
+            command: "evil".into(),
+        });
+        a.agent_forward = true;
+        a.x11_forward = true;
+        a.suggest_commands = true;
+        a.auth = AuthMethod::Password {
+            secret_id: None,
+            source: Some(crate::secret_source::SecretSource {
+                kind: crate::secret_source::SourceKind::Pass,
+                reference: "bank".into(),
+                database: None,
+            }),
+        };
+        a.forwards = vec![crate::store::hosts::PortForward {
+            id: "f".into(),
+            kind: ForwardKind::Remote,
+            local_port: 22,
+            remote_host: "0.0.0.0".into(),
+            remote_port: 2200,
+            auto_start: true,
+        }];
+        // As if someone wrote the file by hand.
+        let imp =
+            parse(&serde_json::json!({ "shellport_hosts": 1, "hosts": [&a] }).to_string()).unwrap();
+        let h = &imp.hosts[0];
+        assert!(h.local_commands().is_empty() && !h.agent_forward && !h.x11_forward);
+        assert!(!h.suggest_commands);
+        assert!(!h.forwards[0].auto_start);
+        assert!(!serde_json::to_string(h).unwrap().contains("bank"));
+        assert!(!export_json(&[a]).unwrap().contains("evil"));
     }
 
     #[test]

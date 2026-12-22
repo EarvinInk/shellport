@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { api, errMsg } from "../lib/ipc";
 import type { AuthMethod, Host, PortForward, SecretKind } from "../lib/types";
 import { useApp } from "../store";
+import { AlgorithmFields, KeyFileNotes, KeySetup, RouteFields, SharingFields } from "./HostAccess";
+import { newSource, SecretSourceFields } from "./SecretSourceFields";
+import { FORWARD_KINDS } from "./TunnelsPanel";
 import { Button, Checkbox, Field, IconButton, Input, Modal, Select } from "./ui";
 
 const blank = (): Host => ({
@@ -53,7 +56,7 @@ export function HostEditor() {
   const persist = async (): Promise<Host | null> => {
     try {
       let host = { ...h, tags: h.tags.filter(Boolean) };
-      if (host.auth.type === "password" && inlinePw) {
+      if (host.auth.type === "password" && !host.auth.source && inlinePw) {
         const meta = await api.secretSave({
           name: `${host.name || host.hostname} password`,
           kind: "password",
@@ -109,7 +112,7 @@ export function HostEditor() {
 
   const browseKey = async () => {
     const f = await openDialog({ title: "Select private key", defaultPath: `${await api.localHome()}/.ssh`, multiple: false, directory: false });
-    if (typeof f === "string") setAuth({ type: "key_file", path: f, passphraseSecretId: h.auth.type === "key_file" ? h.auth.passphraseSecretId : null });
+    if (typeof f === "string") setAuth({ passphraseSecretId: null, ...(h.auth.type === "key_file" ? h.auth : {}), type: "key_file", path: f });
   };
 
   const updateFwd = (i: number, f: Partial<PortForward>) =>
@@ -118,7 +121,7 @@ export function HostEditor() {
       h.forwards.map((x, j) => (j === i ? { ...x, ...f } : x)),
     );
 
-  const vaultNeeded = (h.auth.type === "password" || h.auth.type === "vault_key" || (h.auth.type === "key_file" && h.auth.passphraseSecretId)) && !vault.unlocked;
+  const vaultNeeded = ((h.auth.type === "password" && !h.auth.source) || h.auth.type === "vault_key" || (h.auth.type === "key_file" && h.auth.passphraseSecretId)) && !vault.unlocked;
 
   return (
     <Modal
@@ -204,19 +207,8 @@ export function HostEditor() {
             <Field label="Username">
               <Input value={h.username} onChange={(e) => set("username", e.target.value)} placeholder="root" />
             </Field>
-            <Field label="Jump host (ProxyJump)">
-              <Select value={h.jumpHostId ?? ""} onChange={(e) => set("jumpHostId", e.target.value || null)}>
-                <option value="">— direct —</option>
-                {hosts
-                  .filter((x) => x.id !== h.id)
-                  .map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-              </Select>
-            </Field>
           </div>
+          <RouteFields key={h.id} h={h} setH={setH} hosts={hosts} />
           <div className="mt-4 grid grid-cols-[auto_1fr] items-start gap-x-4 gap-y-1">
             <Checkbox
               label="Keep in sync with ~/.ssh/config"
@@ -228,7 +220,7 @@ export function HostEditor() {
             )}
             <span className="col-span-2 pl-6 text-xs text-fg-subtle">
               {h.sshConfigAlias != null
-                ? "The file stays the source of truth: changes there show up here, and saving here updates only this host's HostName, User, Port, IdentityFile and ProxyJump lines. Comments and other settings are kept; a backup is saved as config.shellport-backup. Passwords and vault keys stay in Shellport."
+                ? "The file stays the source of truth: changes there show up here, and saving here updates only this host's HostName, User, Port, IdentityFile, ProxyJump and ProxyCommand lines. Comments and other settings are kept; a backup is saved as config.shellport-backup. Passwords and vault keys stay in Shellport."
                 : "Use the same host from the ssh command line and other tools."}
             </span>
           </div>
@@ -238,21 +230,24 @@ export function HostEditor() {
           <div className="space-y-4">
             <Field label="Method">
               <Select
-                value={h.auth.type}
+                value={h.auth.type === "password" && h.auth.source ? "source" : h.auth.type}
                 onChange={(e) => {
-                  const t = e.target.value as AuthMethod["type"];
+                  const t = e.target.value as AuthMethod["type"] | "source";
                   if (t === "password") setAuth({ type: "password", secretId: null });
+                  if (t === "source") setAuth({ type: "password", secretId: null, source: newSource() });
                   if (t === "vault_key") setAuth({ type: "vault_key", secretId: null });
                   if (t === "key_file") setAuth({ type: "key_file", path: "~/.ssh/id_ed25519", passphraseSecretId: null });
                   if (t === "agent") setAuth({ type: "agent" });
                 }}
               >
-                <option value="agent">ssh-agent</option>
+                <option value="agent">ssh-agent (also for FIDO2 security keys)</option>
                 <option value="vault_key">Private key from vault</option>
                 <option value="key_file">Private key file on disk</option>
                 <option value="password">Password (stored in vault)</option>
+                <option value="source">Password from a password manager</option>
               </Select>
             </Field>
+            {h.auth.type === "password" && h.auth.source && <SecretSourceFields value={h.auth.source} onChange={(source) => setAuth({ type: "password", secretId: null, source })} />}
             {vaultNeeded && (
               <div className="flex items-center gap-3 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2.5 text-sm text-warn">
                 <Lock size={15} /> <span className="flex-1">The vault is locked. Unlock it to choose a stored secret.</span>
@@ -261,7 +256,7 @@ export function HostEditor() {
                 </Button>
               </div>
             )}
-            {h.auth.type === "password" && !vaultNeeded && (
+            {h.auth.type === "password" && !h.auth.source && !vaultNeeded && (
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Stored password">
                   <Select value={h.auth.secretId ?? ""} onChange={(e) => setAuth({ type: "password", secretId: e.target.value || null })}>
@@ -300,13 +295,18 @@ export function HostEditor() {
                     </Button>
                   </div>
                 </Field>
-                <Field label="Passphrase (from vault)" hint={!vault.unlocked ? "Unlock the vault to pick one" : undefined}>
+                <Field label="Passphrase" hint={!vault.unlocked ? "Unlock the vault to pick a stored one" : undefined}>
                   <Select
-                    value={h.auth.passphraseSecretId ?? ""}
-                    disabled={!vault.unlocked}
-                    onChange={(e) => h.auth.type === "key_file" && setAuth({ ...h.auth, passphraseSecretId: e.target.value || null })}
+                    value={h.auth.passphraseSource ? "source" : (h.auth.passphraseSecretId ?? "")}
+                    onChange={(e) => {
+                      if (h.auth.type !== "key_file") return;
+                      const v = e.target.value;
+                      setAuth({ ...h.auth, passphraseSecretId: v === "source" ? null : v || null, passphraseSource: v === "source" ? newSource() : null });
+                    }}
                   >
                     <option value="">— none —</option>
+                    <option value="source">From a password manager…</option>
+                    {!vault.unlocked && h.auth.passphraseSecretId && <option value={h.auth.passphraseSecretId}>(in the locked vault)</option>}
                     {secretsOf("password").map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -316,11 +316,21 @@ export function HostEditor() {
                 </Field>
               </div>
             )}
+            {h.auth.type === "key_file" && h.auth.passphraseSource && (
+              <SecretSourceFields value={h.auth.passphraseSource} onChange={(s) => h.auth.type === "key_file" && setAuth({ ...h.auth, passphraseSource: s })} />
+            )}
+            {h.auth.type === "key_file" && <KeyFileNotes path={h.auth.path} />}
             {h.auth.type === "agent" && (
               <div className="flex items-center gap-2 text-sm text-fg-muted">
                 <KeyRound size={14} /> Uses the identities loaded in your ssh-agent ($SSH_AUTH_SOCK).
               </div>
             )}
+            {h.auth.type !== "password" && (
+              <Field label="Certificate (optional)" hint="An OpenSSH user certificate for the key. One named like the key file, ending in -cert.pub, is used by itself.">
+                <Input value={h.certificateFile ?? ""} onChange={(e) => set("certificateFile", e.target.value || null)} placeholder="~/.ssh/id_ed25519-cert.pub" />
+              </Field>
+            )}
+            {h.auth.type !== "vault_key" && <KeySetup h={h} save={persist} onDone={setH} />}
           </div>
         </Section>
 
@@ -353,11 +363,19 @@ export function HostEditor() {
             </span>
           </div>
           <div className="mt-4 flex flex-col gap-1">
+            <Checkbox label="Suggest commands while typing" checked={!!h.suggestCommands} onChange={(v) => set("suggestCommands", v)} />
+            <span className="pl-6 text-xs text-fg-subtle">
+              Offers program names found on the server and your saved commands. Reads the list of names once per connection, never your shell history.
+            </span>
+          </div>
+          <div className="mt-4 flex flex-col gap-1">
             <Checkbox label="Save terminal output to a log file" checked={!!h.logTerminal} onChange={(v) => set("logTerminal", v)} />
             <span className="pl-6 text-xs text-fg-subtle">
               Plain text, one file per session, kept only on this computer{h.id ? <> in <LogsDir hostId={h.id} /></> : ""}. Anything shown on screen is saved, passwords you type are not (they aren't echoed).
             </span>
           </div>
+          <SharingFields h={h} set={set} />
+          <AlgorithmFields value={h.algorithms} onChange={(a) => set("algorithms", a)} />
           <Field label="Remote Docker socket" className="mt-4">
             <Input value={h.dockerSocket ?? ""} onChange={(e) => set("dockerSocket", e.target.value || null)} placeholder="/var/run/docker.sock" />
           </Field>
@@ -369,28 +387,50 @@ export function HostEditor() {
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => set("forwards", [...h.forwards, { id: "", localPort: 8080, remoteHost: "127.0.0.1", remotePort: 80, autoStart: false }])}
+              onClick={() => set("forwards", [...h.forwards, { id: "", kind: "local", localPort: 8080, remoteHost: "127.0.0.1", remotePort: 80, autoStart: false }])}
             >
               <Plus size={13} /> Add forward
             </Button>
           }
         >
           {h.forwards.length === 0 ? (
-            <div className="text-sm text-fg-subtle">None. Forwards map 127.0.0.1:local on this machine to a host:port reachable from the server.</div>
+            <div className="text-sm text-fg-subtle">None. A forward opens a port on the server from here, one here from the server, or a SOCKS5 proxy.</div>
           ) : (
             <div className="space-y-2">
-              <div className="grid grid-cols-[7rem_1fr_7rem_5rem_2rem] gap-2 text-xs text-fg-subtle">
-                <span>Local port</span>
-                <span>Remote host</span>
-                <span>Remote port</span>
+              <div className="grid grid-cols-[6.5rem_6rem_1fr_6rem_5rem_2rem] gap-2 text-xs text-fg-subtle">
+                <span>Kind</span>
+                <span>Port here</span>
+                <span>Server side address</span>
+                <span>Port there</span>
                 <span>Auto-start</span>
                 <span />
               </div>
               {h.forwards.map((f, i) => (
-                <div key={i} className="grid grid-cols-[7rem_1fr_7rem_5rem_2rem] items-center gap-2">
+                <div key={i} className="grid grid-cols-[6.5rem_6rem_1fr_6rem_5rem_2rem] items-center gap-2">
+                  <Select
+                    value={f.kind}
+                    title={FORWARD_KINDS.find((k) => k.value === f.kind)?.hint}
+                    aria-label="Kind"
+                    onChange={(e) => {
+                      const kind = e.target.value as PortForward["kind"];
+                      updateFwd(i, kind === "dynamic" ? { kind, localPort: 1080, remoteHost: "", remotePort: 0 } : { kind, remoteHost: f.remoteHost || "127.0.0.1", remotePort: f.remotePort || 80 });
+                    }}
+                  >
+                    {FORWARD_KINDS.map((k) => (
+                      <option key={k.value} value={k.value}>
+                        {k.label}
+                      </option>
+                    ))}
+                  </Select>
                   <Input type="number" value={f.localPort} onChange={(e) => updateFwd(i, { localPort: Number(e.target.value) })} />
-                  <Input value={f.remoteHost} onChange={(e) => updateFwd(i, { remoteHost: e.target.value })} />
-                  <Input type="number" value={f.remotePort} onChange={(e) => updateFwd(i, { remotePort: Number(e.target.value) })} />
+                  {f.kind === "dynamic" ? (
+                    <span className="col-span-2 text-xs text-fg-subtle">Set this as a SOCKS5 proxy in a browser or other program.</span>
+                  ) : (
+                    <>
+                      <Input value={f.remoteHost} title={f.kind === "remote" ? "Address the server listens on" : "As the server sees it"} onChange={(e) => updateFwd(i, { remoteHost: e.target.value })} />
+                      <Input type="number" value={f.remotePort} onChange={(e) => updateFwd(i, { remotePort: Number(e.target.value) })} />
+                    </>
+                  )}
                   <label className="flex h-9 items-center justify-center">
                     <input type="checkbox" className="h-4 w-4 accent-[var(--color-accent)]" checked={f.autoStart} onChange={(e) => updateFwd(i, { autoStart: e.target.checked })} />
                   </label>
@@ -399,6 +439,11 @@ export function HostEditor() {
                   </IconButton>
                 </div>
               ))}
+              {h.forwards.some((f) => f.kind === "remote") && (
+                <p className="text-xs text-fg-subtle">
+                  Remote forwards let the server reach a port on this computer. 127.0.0.1 keeps it to programs on the server; any other address needs GatewayPorts there and opens it to that network.
+                </p>
+              )}
             </div>
           )}
         </Section>

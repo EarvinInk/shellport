@@ -1,7 +1,7 @@
 // The shared text editor (M3.2), built on CodeMirror 6. Loaded on first use
 // through `Editor.tsx`, so the app starts without it.
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { sql } from "@codemirror/lang-sql";
+import { acceptCompletion, autocompletion } from "@codemirror/autocomplete";
 import { markdown } from "@codemirror/lang-markdown";
 import { bracketMatching, foldGutter, HighlightStyle, indentOnInput, LanguageSupport, StreamLanguage, syntaxHighlighting, type StreamParser } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
@@ -9,6 +9,7 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder as placeholderExt } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { useEffect, useImperativeHandle, useRef } from "react";
+import { sqlLanguage } from "../lib/sqlComplete";
 import type { EditorHandle, EditorProps } from "./Editor";
 
 const theme = EditorView.theme(
@@ -31,6 +32,12 @@ const theme = EditorView.theme(
     ".cm-button": { backgroundImage: "none", backgroundColor: "var(--color-surface-3)", border: "1px solid var(--color-border)", color: "var(--color-fg)", borderRadius: "4px" },
     ".cm-searchMatch": { backgroundColor: "color-mix(in srgb, var(--color-warn) 25%, transparent)" },
     ".cm-searchMatch-selected": { backgroundColor: "color-mix(in srgb, var(--color-warn) 45%, transparent)" },
+    ".cm-tooltip": { backgroundColor: "var(--color-surface-2)", border: "1px solid var(--color-border)", borderRadius: "6px", overflow: "hidden" },
+    ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "'JetBrains Mono', ui-monospace, monospace", fontSize: "12px", maxHeight: "16em" },
+    ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { padding: "2px 8px" },
+    ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--color-surface-4)", color: "var(--color-fg)" },
+    ".cm-completionMatchedText": { textDecoration: "none", color: "var(--color-accent)" },
+    ".cm-completionDetail": { color: "var(--color-fg-subtle)", fontStyle: "normal" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--color-surface-3)", border: "none", color: "var(--color-fg-muted)" },
   },
   { dark: true },
@@ -90,24 +97,24 @@ export function languageFor(name: string): string | null {
   return byExt[ext] ?? null;
 }
 
-async function languageExtension(lang: string | null | undefined): Promise<Extension> {
+async function languageExtension(lang: string | null | undefined, sql: EditorProps["sql"]): Promise<Extension> {
   if (!lang) return [];
-  if (lang === "sql") return sql();
+  if (lang === "sql") return sql ? [sqlLanguage(sql.dialect, sql.names), autocompletion({ icons: false })] : sqlLanguage("standard", null);
   if (lang === "markdown") return markdown();
   const load = legacy[lang];
   if (!load) return [];
   return new LanguageSupport(StreamLanguage.define(await load()));
 }
 
-export default function EditorImpl({ value, onChange, language, fileName, readOnly, onSave, onRun, placeholder, autoFocus, wrap, className, ref }: EditorProps & { ref?: React.Ref<EditorHandle> }) {
+export default function EditorImpl({ value, onChange, language, fileName, readOnly, onSave, onRun, placeholder, autoFocus, wrap, onToggleWrap, sql, className, ref }: EditorProps & { ref?: React.Ref<EditorHandle> }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const langComp = useRef(new Compartment());
   const roComp = useRef(new Compartment());
   const wrapComp = useRef(new Compartment());
   // Latest callbacks, read by the keymap without rebuilding the editor.
-  const cb = useRef({ onChange, onSave, onRun });
-  cb.current = { onChange, onSave, onRun };
+  const cb = useRef({ onChange, onSave, onRun, onToggleWrap });
+  cb.current = { onChange, onSave, onRun, onToggleWrap };
 
   useEffect(() => {
     const keys = keymap.of([
@@ -122,6 +129,8 @@ export default function EditorImpl({ value, onChange, language, fileName, readOn
           return true;
         },
       },
+      { key: "Alt-z", run: () => (cb.current.onToggleWrap?.(), !!cb.current.onToggleWrap) },
+      { key: "Tab", run: acceptCompletion },
       indentWithTab,
       ...defaultKeymap,
       ...historyKeymap,
@@ -173,13 +182,13 @@ export default function EditorImpl({ value, onChange, language, fileName, readOn
 
   useEffect(() => {
     let live = true;
-    languageExtension(language ?? (fileName ? languageFor(fileName) : null)).then((ext) => {
+    languageExtension(language ?? (fileName ? languageFor(fileName) : null), sql).then((ext) => {
       if (live) view.current?.dispatch({ effects: langComp.current.reconfigure(ext) });
     });
     return () => {
       live = false;
     };
-  }, [language, fileName]);
+  }, [language, fileName, sql]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: roComp.current.reconfigure(EditorState.readOnly.of(!!readOnly)) });

@@ -43,7 +43,7 @@ pnpm tauri dev
 
 ### Test servers
 
-`dev/docker-compose.test.yml` starts disposable SSH, PostgreSQL and PgBouncer targets. See *Test servers and project layout* at the end of the [README](README.md#build-from-source) for ports, credentials and the live tests that use them.
+`dev/docker-compose.test.yml` starts disposable SSH, PostgreSQL, PgBouncer, MySQL and MariaDB targets; `dev/live-db-test.sh` runs the database tests against them and cleans up. See *Test servers and project layout* at the end of the [README](README.md#build-from-source) for ports, credentials and the live tests that use them.
 
 > **Keep your real data safe while testing.** Point test runs at a separate config folder with `SHELLPORT_CONFIG_DIR=/path/to/test-config pnpm tauri dev`, so your own hosts and vault (in `~/.config/shellport/`) aren't touched.
 
@@ -65,6 +65,8 @@ cargo fmt --manifest-path src-tauri/Cargo.toml --check          # Rust formattin
 pnpm build                                                    # type-check and bundle the UI
 cargo test --manifest-path src-tauri/Cargo.toml --lib --locked  # Rust unit tests
 ```
+
+If you changed how Shellport connects, also run `dev/live-test.sh`. It tests tunnels, routes, certificates and logins against a real OpenSSH server in a throwaway Docker container (CI doesn't run it). `dev/live-podman-test.sh` does the same for Podman, here and over SSH.
 
 If the formatting check fails, run `cargo fmt --manifest-path src-tauri/Cargo.toml` to fix it.
 

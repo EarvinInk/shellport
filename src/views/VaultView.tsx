@@ -153,10 +153,8 @@ function SecretsManager() {
 
   const copy = async (s: SecretMeta) => {
     try {
-      const r = await api.secretReveal(s.id);
-      await navigator.clipboard.writeText(r.value);
-      toast(`Copied ${s.name}. Clipboard clears in 30s.`);
-      setTimeout(() => navigator.clipboard.writeText("").catch(() => {}), 30000);
+      const secs = await api.secretCopy(s.id);
+      toast(`Copied ${s.name}. Cleared from the clipboard in ${secs}s.`);
     } catch (e) {
       error(e);
     }

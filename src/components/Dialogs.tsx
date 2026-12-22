@@ -114,7 +114,7 @@ export function AuthPromptDialog() {
   };
   return (
     <Modal
-      title={`Verification for ${p.host}`}
+      title={p.local ? p.name : `Verification for ${p.host}`}
       onClose={() => respond(null)}
       width="max-w-md"
       footer={
@@ -137,14 +137,20 @@ export function AuthPromptDialog() {
       >
         <div className="flex items-start gap-3 text-sm text-fg-muted">
           <KeyRound size={18} className="mt-0.5 shrink-0 text-accent" />
+          {p.local ? (
+            <span>
+              Needed to connect to <b className="text-fg">{p.host}</b>. Asked by Shellport on this computer; the password goes only to your password manager and is forgotten when the vault locks.
+            </span>
+          ) : (
           <span>
             <b className="text-fg">{p.host}</b> is asking for additional verification. The text below comes from that server, not from Shellport;
             never enter your vault master password here.
           </span>
+          )}
         </div>
-        {(p.name || p.instructions) && (
+        {(p.local ? p.instructions : p.name || p.instructions) && (
           <div className="whitespace-pre-wrap rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-fg-muted">
-            {[p.name, p.instructions].filter(Boolean).join("\n")}
+            {[p.local ? "" : p.name, p.instructions].filter(Boolean).join("\n")}
           </div>
         )}
         {p.prompts.map((f, i) => (

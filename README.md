@@ -4,7 +4,7 @@
 
 # Shellport
 
-**SSH, SFTP, Docker and PostgreSQL in one native Linux app.**
+**SSH, SFTP, Docker and databases in one native Linux app.**
 
 Terminals, file transfers, containers, databases and an encrypted secrets vault, all in a single fast desktop window.
 
@@ -45,11 +45,16 @@ Terminals, file transfers, containers, databases and an encrypted secrets vault,
 - **Command palette** (Ctrl+Shift+P): jump to any host, database, tab or action, most used first.
 - **Notes per host** in Markdown; commands in them can be copied or pasted into the host's terminal (never run on their own).
 - **Up/down dots** show which hosts are reachable (a brief check every few minutes; can be turned off).
-- Sign in with a **password, a key in the vault, a key file, or ssh-agent**.
+- Sign in with a **password, a key in the vault, a key file, or ssh-agent**, including **OpenSSH certificates** and **FIDO2 security keys** (through ssh-agent).
+- **Set up key login** in one click: a new key in the vault, added to the server and checked before the host switches to it.
+- Read passwords from **the system keyring, `pass`, KeePassXC, Bitwarden or 1Password** at connect time instead of storing them.
 - **Two-factor (keyboard-interactive) logins**, e.g. one-time codes.
-- **Jump hosts (ProxyJump)**: reach private servers through a bastion.
-- **Port forwarding** (`ssh -L`) per host, with optional auto-start on connect.
-- **Import from `~/.ssh/config`** (including `Include`, `Host *` defaults and `ProxyJump`), and keep those hosts **in sync both ways**: edits in the file show up in Shellport, and edits in Shellport change only that host's lines, keeping your comments and other settings.
+- **Jump hosts (ProxyJump), SOCKS5 proxies and ProxyCommand**: reach private servers through a bastion or proxy, with an optional check (such as "is the VPN up?") before connecting.
+- **Tunnels**: local, remote and SOCKS5 forwards (`ssh -L`, `-R`, `-D`) and database tunnels in one list with live traffic; start and stop them there, from the palette or from the tray.
+- **System monitor** beside a terminal: CPU, memory, disks, network, processes and connections, read only while the panel is open and with nothing to install on the server.
+- **Command suggestions** per host (off by default): program names found on the server and your saved commands, with a short description. Tab fills in the name; nothing runs until you press Enter.
+- **Agent and X11 forwarding** per host (off by default), and **algorithm presets** for old or strict servers.
+- **Import from `~/.ssh/config`** (including `Include`, `Host *` defaults, `ProxyJump` and `ProxyCommand`), and keep those hosts **in sync both ways**: edits in the file show up in Shellport, and edits in Shellport change only that host's lines, keeping your comments and other settings.
 - **Import and export hosts as CSV or JSON** (no secrets in the file).
 - A **startup command** per host, e.g. `cd /srv/app`.
 - **Hide the sidebar** (Ctrl+Shift+B) when you want the whole window for the terminal.
@@ -62,7 +67,7 @@ Terminals, file transfers, containers, databases and an encrypted secrets vault,
 - **Run on hosts**: one command on many hosts at once, with a pass/fail line and output per host ("28 of 29 OK"). `{{host}}`, `{{user}}` and `{{name}}` are filled in per host.
 - Production hosts always ask before broadcasting or running a command on them.
 - **Multi-line pastes ask first** (on production hosts by default; always or never in Settings), and a notice tells you when a long command finishes in a background tab.
-- **Ctrl+click** an address, URL or archive name in terminal output to copy it, open it, or paste the command that extracts it.
+- **Ctrl+click** an address, URL or archive name in terminal output to copy it, open it, open a tunnel to it, or paste the command that extracts it.
 - **Activity & history**: one searchable local record of database queries (re-run in one click), multi-host runs and transfers. Opt-in **terminal logs** per host (plain text, a timestamp on each line), and *Save terminal output…* for a terminal's scrollback.
 
 ### SFTP file manager
@@ -78,11 +83,12 @@ Terminals, file transfers, containers, databases and an encrypted secrets vault,
 - **Drag and drop** files from your desktop file manager to upload.
 - Create folders, rename, change permissions (chmod), and delete on the server.
 
-### Docker, local or over SSH
+### Docker and Podman, local or over SSH
 
 <img src="docs/screenshots/docker.png" alt="Docker view listing the containers of a Compose project with ports and actions" width="900">
 
 - Manage the **local Docker engine** or **any SSH host** (no Docker port needs to be exposed).
+- **Podman** works the same way, locally and over SSH, without setting up its API service.
 - Containers **grouped by Compose project**; start, stop, restart, pause, kill and remove, or open a shell inside a container.
 - **Live logs** for one container or **all containers of a project, merged and colour-coded**:
 
@@ -93,16 +99,20 @@ Terminals, file transfers, containers, databases and an encrypted secrets vault,
 
 ### Databases
 
-- Built-in **PostgreSQL client**: saved connections, a lazy **schema browser** (schemas, tables, views, functions, columns with types and primary keys), a **SQL editor** and a **result grid**.
+- Built-in client for **PostgreSQL, MySQL, MariaDB and SQLite**: saved connections, a lazy **schema browser** (schemas, tables, views, functions, columns with types and primary keys), a **SQL editor** and a **result grid**.
+- **Autocomplete** for tables and columns that follows aliases and the tables in your query.
+- **Edit rows** in the grid: changes wait until you have reviewed the SQL, then all of them are saved or none.
+- **Explain** shows the query plan as a tree with the slowest step highlighted; *Show CREATE statement* gives a table's definition.
+- **Copy or export** rows as CSV, JSON or INSERT statements.
+- Open a **SQLite file** on this computer, or look into one on a server through a read-only copy.
 - Connect **directly or through any saved SSH host**. The tunnel is private to Shellport (an ephemeral port on 127.0.0.1) and honours jump hosts.
 - Passwords live in the **vault**; TLS modes from *disable* to *verify-full*.
-- Run whole scripts or just the selection (Ctrl+Enter), **cancel** long queries, cap rows per statement, see server notices, copy cells or results as TSV.
-- Paste a **`postgres://` connection string** to fill in a connection; its password goes to the vault.
+- Run whole scripts or just the selection (Ctrl+Enter), **cancel** long queries, cap rows per statement, see server notices.
+- Paste a **connection string** (`postgres://`, `mysql://`, `sqlite:`) to fill in a connection; its password goes to the vault.
 - **Safe on production**: per connection, choose *Confirm risky* (asks before `UPDATE`/`DELETE` without `WHERE`, `DROP`, `TRUNCATE`) or *Read-only*; the connection's colour marks its tabs.
 - An **open-transaction** indicator with Commit / Rollback, and a warning before closing a tab would roll it back.
 - Large results stay fast: only the requested rows leave the server, and the grid draws just what is on screen.
 - Works behind **PgBouncer / Supabase poolers**, and reconnects after a dropped connection without re-running your query.
-- More engines (MySQL, SQLite, …) can be added as drivers; see *Adding a database engine* below.
 
 ### Encrypted vault
 
@@ -197,6 +207,7 @@ It should print `OK` next to the file you downloaded.
 | Ctrl+Shift+F | Search in the terminal or logs |
 | Ctrl+S | Save (remote file editor) |
 | Ctrl+Enter | Run the SQL script or selection (database tab) |
+| Alt+Z | Wrap long lines in the SQL editor |
 | Ctrl+click in terminal output | Copy or open an address, URL or archive name |
 | Middle-click a tab | Close it |
 
@@ -213,6 +224,29 @@ It should print `OK` next to the file you downloaded.
 Found a security issue? Please report it privately via [GitHub security advisories](https://github.com/EarvinInk/shellport/security/advisories/new) rather than a public issue.
 
 ## Current limits
+
+Connections:
+
+- FIDO2 security keys work through ssh-agent only (`ssh-add` the key first), and have been tested with a software stand-in, not a real key.
+- Password managers are read through their command-line tools (`secret-tool`, `pass`, `keepassxc-cli`, `bw`, `op`), which must be installed. Only `pass` has been tested with the real tool so far.
+- ProxyCommand and the command before connecting run without a shell: put pipes and variables in a script. ProxyCommand understands `%h`, `%p`, `%r`, `%n` and `%%`.
+- X11 forwarding is "trusted", like `ssh -Y`: programs on the server get full access to your display.
+- The tray icon needs a desktop that shows tray icons (GNOME needs the AppIndicator extension).
+- Hosts behind a proxy show no up/down dot.
+
+Servers and containers:
+
+- The system monitor and command suggestions need a Linux server with an ordinary shell. Program names in the connections list need `ss` on the server and show only for your own processes unless you sign in as root.
+- Podman shows the containers of the user you sign in as. Containers run by root need a root login. Over SSH, the server must allow forwarding to Unix sockets (OpenSSH does by default).
+- Command suggestions follow common shell prompts (ending in `$`, `#`, `%`, `>` or `❯`); with an unusual prompt they may not appear.
+
+Databases:
+
+- Editing rows needs a primary key and a plain `SELECT` from one table. It isn't available for views, behind a PostgreSQL pooler, or for MySQL tables without transactions, and binary columns can't be changed. Rows are matched by primary key only: a value someone else changed meanwhile is overwritten.
+- Exports contain the rows that were loaded, up to the row limit.
+- A SQLite file on a server opens as a read-only copy, up to 1 GB, and doesn't follow later changes until you reconnect.
+- *Explain and measure* works for queries that only read, on PostgreSQL, MariaDB and MySQL 8.0.18 or later. SQLite plans have no costs.
+- The `DELIMITER` command of the MySQL client isn't understood.
 
 Files and transfers:
 
@@ -261,6 +295,7 @@ ssh-keygen -t ed25519 -N "" -f dev/test_ed25519   # first time only
 docker compose -f dev/docker-compose.test.yml up -d
 cd src-tauri && cargo run --example smoke          # headless protocol smoke test
 cd src-tauri && cargo test --lib -- --ignored postgres_live   # database driver against the test Postgres
+dev/live-db-test.sh                                # all database drivers; or name some: postgres mysql mariadb
 ```
 
 The compose file also starts PgBouncer in transaction mode on `127.0.0.1:56432` (for `cargo test --lib -- --ignored pgbouncer_live`) and PostgreSQL with demo data (user, password and database `shellport` / `shellport-test` / `shellport`). It is published on `127.0.0.1:55432` for direct connections, and is reachable as host `postgres`, port `5432` through the SSH test host.
@@ -269,11 +304,14 @@ The compose file also starts PgBouncer in transaction mode on `127.0.0.1:56432` 
 src-tauri/src/
   vault/          encrypted vault + keyring integration
   store/          hosts.json, databases.json, settings.json, ~/.ssh/config parser
-  db/             database client: engine-neutral traits, registry, drivers/
+  db/             database client: engine-neutral traits, registry, drivers/,
+                  row edits, query plans
   ssh/            connections, auth, host keys, ProxyJump, port forwards
   known_hosts.rs  known_hosts verification
   term.rs         local PTY / SSH shell / docker exec sessions
   sftp.rs         file browsing and transfers
+  monitor.rs      system monitor readings, program names for suggestions
+  podman.rs       starts and reaches Podman's API
   docker*.rs      local + remote Docker (socket tunnel or CLI fallback)
   commands.rs     the command surface the UI calls
 src/              React UI (views/, components/, lib/ipc.ts)
@@ -282,13 +320,13 @@ dev/              test containers and icon generator
 
 **Adding a database engine.** Drivers never see SSH: the session layer opens the tunnel and hands them a plain local address. To add one:
 1. add a variant to `DbEngine` in `src-tauri/src/db/mod.rs`;
-2. implement `DbDriver` and `DbSession` in `src-tauri/src/db/drivers/<engine>.rs` (`postgres.rs` is the reference);
+2. implement `DbDriver` and `DbSession` in `src-tauri/src/db/drivers/<engine>.rs` (`postgres.rs` is the reference; `sqlite.rs` shows a file-based engine);
 3. map it in `src-tauri/src/db/registry.rs`;
 4. add its entry (default port, TLS modes, extra fields) to `src/lib/dbEngines.ts`.
 
 Profiles store engine-specific settings in `options`, so the store, tunnel, commands, tabs and result grid need no changes.
 
-Built with [Tauri 2](https://tauri.app) (Rust) and React, using [russh](https://github.com/Eugeny/russh), [tokio-postgres](https://github.com/sfackler/rust-postgres), [bollard](https://github.com/fussybeaver/bollard) and [xterm.js](https://xtermjs.org).
+Built with [Tauri 2](https://tauri.app) (Rust) and React, using [russh](https://github.com/Eugeny/russh), [tokio-postgres](https://github.com/sfackler/rust-postgres), [mysql_async](https://github.com/blackbeam/mysql_async), [rusqlite](https://github.com/rusqlite/rusqlite), [bollard](https://github.com/fussybeaver/bollard) and [xterm.js](https://xtermjs.org).
 
 </details>
 

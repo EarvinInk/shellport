@@ -37,6 +37,9 @@ pub struct DbProfile {
     /// Vault secret holding the password.
     #[serde(default)]
     pub password_secret_id: Option<String>,
+    /// Read the password from a password manager instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_source: Option<crate::secret_source::SecretSource>,
     /// Reach the server through this saved SSH host.
     #[serde(default)]
     pub via_host_id: Option<String>,
@@ -60,11 +63,19 @@ impl DbProfile {
     /// The safety level that applies: on a production connection (or one
     /// reached through a production host) risky statements always ask first.
     pub fn effective_safety(&self, host_production: bool) -> Safety {
-        if (self.production || host_production) && self.safety == Safety::Off {
+        if self.read_only() {
+            Safety::ReadOnly
+        } else if (self.production || host_production) && self.safety == Safety::Off {
             Safety::Confirm
         } else {
             self.safety
         }
+    }
+
+    /// Writes are refused: by choice, or because a file on a server is
+    /// opened as a copy and changes to it would be lost.
+    pub fn read_only(&self) -> bool {
+        self.safety == Safety::ReadOnly || (self.engine.is_file() && self.via_host_id.is_some())
     }
 }
 
@@ -114,6 +125,26 @@ impl DbStore {
     }
 
     pub fn upsert(&mut self, mut db: DbProfile) -> Result<DbProfile> {
+        if let Some(p) = &db.password_source {
+            p.validate()?;
+        }
+        if db.engine.is_file() {
+            db.database = db.database.trim().to_string();
+            if db.database.is_empty() {
+                bail!("choose the database file");
+            }
+            // A file has no server, and SQLite no logins.
+            db.host.clear();
+            db.port = 0;
+            db.username.clear();
+            db.password_secret_id = None;
+            db.password_source = None;
+            if db.name.trim().is_empty() {
+                let file = db.database.rsplit('/').next().unwrap_or(&db.database);
+                db.name = file.to_string();
+            }
+            return self.store(db);
+        }
         if db.host.trim().is_empty() {
             bail!("host is required");
         }
@@ -137,6 +168,10 @@ impl DbStore {
                 format!("{}@{}", db.database, db.host)
             };
         }
+        self.store(db)
+    }
+
+    fn store(&mut self, mut db: DbProfile) -> Result<DbProfile> {
         if db.id.is_empty() {
             db.id = uuid::Uuid::new_v4().to_string();
         }
@@ -205,6 +240,7 @@ mod tests {
             database: "app".into(),
             username: "app".into(),
             password_secret_id: None,
+            password_source: None,
             via_host_id: Some("h1".into()),
             ssl_mode: SslMode::Prefer,
             safety: Safety::Confirm,
@@ -272,6 +308,27 @@ mod tests {
         p.username = String::new();
         let saved = s.upsert(p).unwrap();
         assert_eq!((saved.host.as_str(), saved.port), ("db.example.com", 6543));
+    }
+
+    #[test]
+    fn file_databases_need_only_a_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = DbStore::load(dir.path().join("databases.json")).unwrap();
+        let mut p = profile();
+        p.engine = DbEngine::Sqlite;
+        p.host = String::new();
+        p.password_secret_id = Some("x".into());
+        p.safety = Safety::Off;
+        p.database = " /srv/app/data.db ".into();
+        let saved = s.upsert(p.clone()).unwrap();
+        assert_eq!(saved.name, "data.db");
+        assert_eq!((saved.port, saved.password_secret_id.is_none()), (0, true));
+        // On a server it is a copy, so it can't be written.
+        assert_eq!(saved.effective_safety(true), Safety::ReadOnly);
+        p.via_host_id = None;
+        assert_eq!(p.effective_safety(false), Safety::Off);
+        p.database = " ".into();
+        assert!(s.upsert(p).is_err());
     }
 
     #[test]

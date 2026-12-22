@@ -36,7 +36,7 @@ Click the **cube** icon on the left, then pick **Local** or any SSH host.
 
 ## 6. Query a database
 
-Click the **cylinder** icon on the left, then **+**. Enter the host, port, database and user, or paste a `postgres://` connection string. To reach a database that only listens on a server, pick that server under **SSH tunnel**. Open the connection, write SQL and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. See [Databases](../databases/) for safety levels and transactions.
+Click the **cylinder** icon on the left, then **+**. Pick the engine, enter the host, port, database and user, or paste a connection string such as `postgres://…`. To reach a database that only listens on a server, pick that server under **SSH tunnel**. Open the connection, write SQL and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. See [Databases](../databases/) for safety levels and transactions.
 
 ## 7. Forward a port
 

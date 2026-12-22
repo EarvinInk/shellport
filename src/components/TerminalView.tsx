@@ -5,11 +5,13 @@ import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
-import { Copy, ExternalLink, PackageOpen, RotateCcw, Search, WifiOff, X } from "lucide-react";
+import clsx from "clsx";
+import { ArrowLeftRight, Copy, ExternalLink, PackageOpen, RotateCcw, Search, WifiOff, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, b64ToBytes, binaryStringToB64, errMsg, type Opener } from "../lib/ipc";
 import type { TermTransfers } from "../lib/termTransfers";
-import type { TermEvent } from "../lib/types";
+import type { Host, TermEvent } from "../lib/types";
+import { createSuggester, suggestionsFor, type Suggester, type Suggestion, type SuggestState } from "../lib/suggest";
 import { extractCommand, isLoopback, registerOutputLinks, type OutputLink } from "../lib/termLinks";
 import { setTerminalPaster, setTerminalReader, setTerminalWriter, terminalWriter, useApp } from "../store";
 import { Button, IconButton } from "./ui";
@@ -178,6 +180,8 @@ interface Props {
   onActivity?: () => void;
   /** In-terminal file transfers (M3.1): trzsz always, ZModem when the host allows it. */
   transfers?: { zmodem: boolean };
+  /** Suggest command names for this host while typing (M5.3). */
+  suggestFor?: Host;
 }
 
 type Status = "connecting" | "open" | "closed" | "error" | "lost";
@@ -190,7 +194,7 @@ const FATAL = /unlock the vault|authentication|permission denied|host key|no .* 
 const FLOW_HIGH = 2 * 1024 * 1024;
 const FLOW_LOW = 512 * 1024;
 
-export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClosed, generation = 0, toolbar, onLost, probeHostId, onCloseTab, tabId, groupTabId, production, label, onActivity, transfers }: Props) {
+export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClosed, generation = 0, toolbar, onLost, probeHostId, onCloseTab, tabId, groupTabId, production, label, onActivity, transfers, suggestFor }: Props) {
   const settings = useApp((s) => s.settings);
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
@@ -220,6 +224,11 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
   const xfer = useRef<TermTransfers | null>(null);
   const ctx = useRef({ production, label, active, tabId, groupTabId });
   ctx.current = { production, label, active, tabId, groupTabId };
+  // Command suggestions (M5.3), only where the host has them turned on.
+  const suggester = useRef<Suggester | null>(null);
+  const [hints, setHints] = useState<SuggestState | null>(null);
+  const suggestHost = useRef(suggestFor);
+  suggestHost.current = suggestFor;
   /** When Enter was last pressed at the shell (0: no command running that we know of). */
   const cmdStart = useRef(0);
   const markCommand = useCallback((d: string) => {
@@ -349,6 +358,10 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
 
     t.attachCustomKeyEventHandler((e) => {
       if (e.type !== "keydown") return true;
+      if (suggester.current?.key(e)) {
+        e.preventDefault();
+        return false;
+      }
       // Ctrl+Shift+C / V copy & paste, Ctrl+Shift+F search.
       if (e.ctrlKey && e.shiftKey && e.code === "KeyC") {
         const sel = t.getSelection();
@@ -377,6 +390,7 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
     if (!readOnly) {
       t.onData((d) => {
         markCommand(d);
+        suggester.current?.typed(d);
         // Broadcast (M2.3): typing in a pane of the group goes to every pane in it.
         const { tabId: me, groupTabId: g } = ctx.current;
         const group = g && me ? useApp.getState().broadcast[g] : undefined;
@@ -500,6 +514,27 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
     });
     return () => d.dispose();
   }, []);
+
+  const suggestId = status === "open" ? suggestFor?.id : undefined;
+  useEffect(() => {
+    const t = term.current;
+    if (!t || !suggestId || readOnly) return;
+    let gone = false;
+    let names: string[] = [];
+    let about: Record<string, string> = {};
+    api.hostCommands(suggestId).then((n) => !gone && (names = n)).catch(() => {});
+    import("../lib/commandDescriptions.json").then((m) => !gone && (about = m.default as Record<string, string>)).catch(() => {});
+    suggester.current = createSuggester(t, {
+      tmux: () => !!suggestHost.current?.tmuxSession,
+      suggest: (typed) => suggestionsFor(typed, names, about, useApp.getState().library.commands, suggestHost.current),
+      onChange: setHints,
+    });
+    return () => {
+      gone = true;
+      suggester.current?.dispose();
+      suggester.current = null;
+    };
+  }, [suggestId, readOnly]);
 
   // Apply settings changes live.
   useEffect(() => {
@@ -687,7 +722,8 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
       {toolbar}
       <div className="relative min-h-0 flex-1 bg-[var(--term-bg)]" style={{ ["--term-bg" as string]: THEMES[settings?.theme ?? "shellport-dark"]?.background }}>
         <div ref={host} className="absolute inset-0" />
-        {linkMenu && <LinkMenu link={linkMenu} remote={!!probeHostId} onDone={() => setLinkMenu(null)} paste={(x) => (term.current?.paste(x), term.current?.focus())} />}
+        {linkMenu && <LinkMenu link={linkMenu} hostId={probeHostId} onDone={() => setLinkMenu(null)} paste={(x) => (term.current?.paste(x), term.current?.focus())} />}
+        {hints && active && term.current && <SuggestMenu s={hints} term={term.current} pick={(x) => (suggester.current?.pick(x), term.current?.focus())} />}
         {status === "connecting" && (
           <div className="pointer-events-none absolute right-3 top-2 rounded bg-surface-3/90 px-2 py-1 text-xs text-fg-muted">Connecting…</div>
         )}
@@ -749,9 +785,52 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
   );
 }
 
-function LinkMenu({ link, remote, onDone, paste }: { link: OutputLink & { x: number; y: number }; remote: boolean; onDone: () => void; paste: (text: string) => void }) {
+/** Command names under (or above) the cursor. */
+function SuggestMenu({ s, term, pick }: { s: SuggestState; term: Terminal; pick: (x: Suggestion) => void }) {
+  const screen = term.element?.querySelector(".xterm-screen")?.getBoundingClientRect();
+  const box = term.element?.parentElement?.getBoundingClientRect();
+  if (!screen || !box) return null;
+  const [w, h] = [screen.width / term.cols, screen.height / term.rows];
+  const left = screen.left - box.left + (s.col - s.word.length) * w;
+  const top = screen.top - box.top + s.row * h;
+  const height = s.items.length * 24 + 32;
+  const above = top + h + height > box.height && top > height;
+  const width = Math.min(460, box.width - 8);
+  return (
+    <div
+      className="absolute z-20 overflow-hidden rounded-lg border border-border bg-surface-2 py-1 text-xs shadow-2xl"
+      style={{ left: Math.max(4, Math.min(left, box.width - width - 4)), width, ...(above ? { bottom: box.height - top + 2 } : { top: top + h + 2 }) }}
+      role="listbox"
+      aria-label="Command suggestions"
+    >
+      {s.items.map((x, i) => (
+        <div
+          key={`${x.saved ? "s" : "c"}:${x.text}`}
+          role="option"
+          aria-selected={i === s.index}
+          className={clsx("flex h-6 cursor-pointer items-center gap-3 px-2.5", i === s.index ? "bg-accent/25" : "hover:bg-surface-3")}
+          // Keep the terminal focused.
+          onMouseDown={(e) => {
+            e.preventDefault();
+            pick(x);
+          }}
+        >
+          <span className="max-w-[60%] shrink-0 truncate font-mono">
+            <span className="text-accent">{s.word}</span>
+            {x.text.slice(s.word.length)}
+          </span>
+          <span className="truncate text-[11px] text-fg-subtle">{x.about}</span>
+          {x.saved && <span className="ml-auto shrink-0 rounded bg-surface-4 px-1 text-[10px] text-fg-muted">saved</span>}
+        </div>
+      ))}
+      <div className="mt-1 border-t border-border px-2.5 pt-1 text-[10px] text-fg-subtle">Tab fills in the {s.index < 0 ? "first" : "selected"} · ↓ choose · Esc hide</div>
+    </div>
+  );
+}
+
+function LinkMenu({ link, hostId, onDone, paste }: { link: OutputLink & { x: number; y: number }; hostId?: string; onDone: () => void; paste: (text: string) => void }) {
   const toast = useApp((s) => s.toast);
-  const serverLocal = link.kind === "address" && remote && isLoopback(link.text);
+  const serverLocal = link.kind === "address" && !!hostId && isLoopback(link.text);
   const hasPort = /:\d+$/.test(link.text);
   const item = "flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-surface-3";
   const act = (f: () => void) => (e: React.MouseEvent) => {
@@ -775,7 +854,11 @@ function LinkMenu({ link, remote, onDone, paste }: { link: OutputLink & { x: num
           <ExternalLink size={13} /> Open http://{link.text}
         </button>
       )}
-      {serverLocal && hasPort && <div className="max-w-64 px-3 py-1.5 text-[11px] text-fg-subtle">This address is on the server. Add a port forward for this host to open it here.</div>}
+      {link.kind === "address" && hasPort && hostId && (
+        <button className={item} role="menuitem" onClick={act(() => void openTunnel(hostId, link.text))}>
+          <ArrowLeftRight size={13} /> Open a tunnel to this port
+        </button>
+      )}
       {link.kind === "archive" && (
         <button className={item} role="menuitem" onClick={act(() => paste(extractCommand(link.text)))}>
           <PackageOpen size={13} /> Paste “{extractCommand(link.text)}”
@@ -783,6 +866,23 @@ function LinkMenu({ link, remote, onDone, paste }: { link: OutputLink & { x: num
       )}
     </div>
   );
+}
+
+/** Reach an address the server printed, from here (M4.1). */
+async function openTunnel(hostId: string, address: string) {
+  const at = address.lastIndexOf(":");
+  const host = address.slice(0, at).replace(/^\[|\]$/g, "");
+  const st = useApp.getState();
+  try {
+    // 0.0.0.0 and :: mean "every address"; connect to the loopback one.
+    const port = await api.tunnelOpen(hostId, host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host, Number(address.slice(at + 1)));
+    await navigator.clipboard.writeText(`127.0.0.1:${port}`).catch(() => {});
+    st.toast(`Open here as 127.0.0.1:${port} (copied). Stop it in Tunnels.`, "success");
+    await st.refreshForwards();
+    openExternal(`http://127.0.0.1:${port}`);
+  } catch (e) {
+    st.error(e);
+  }
 }
 
 /** Open a link from terminal output in the system browser, after showing the full URL. */

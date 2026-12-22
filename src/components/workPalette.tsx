@@ -1,9 +1,10 @@
-import { ArrowDownUp, Columns2, Download, FolderOpen, History, LayoutGrid, Play, Radio, Rows2, ScrollText, SquareTerminal } from "lucide-react";
+import { Activity, ArrowDownUp, ArrowLeftRight, Columns2, Download, FolderOpen, History, LayoutGrid, Play, Radio, Rows2, ScrollText, SquareTerminal } from "lucide-react";
 import { registerPaletteSource, type PaletteItem } from "../lib/palette";
 import { commandAppliesTo } from "../lib/panes";
 import { api } from "../lib/ipc";
 import { terminalReader, useApp } from "../store";
 import { activeTerminal, openWorkspace, pasteCommand } from "../views/CommandsView";
+import { toggleForward } from "./TunnelsPanel";
 import { splitTab, toggleBroadcast } from "./PanesView";
 
 const I = 14;
@@ -26,6 +27,14 @@ registerPaletteSource("work", () => {
         icon: <Radio size={I} />,
         keywords: "send input multiple synchronize",
         run: () => toggleBroadcast(term.id),
+      },
+      {
+        id: "pane:monitor",
+        title: s.monitor[term.id] ? "Hide system monitor" : "System monitor",
+        group,
+        icon: <Activity size={I} />,
+        keywords: "cpu memory ram disk network processes connections top htop",
+        run: () => s.toggleMonitor(term.id),
       },
     );
     for (const h of s.hosts) {
@@ -59,6 +68,22 @@ registerPaletteSource("work", () => {
       items.push({ id: `fav:${h.id}:${p}`, title: `${h.name}: ${p}`, group: "Favourite folders", production: h.production, icon: <FolderOpen size={I} />, keywords: "sftp files folder", run: () => s.gotoSftp(h.id, p) });
     }
   }
+  for (const h of s.hosts) {
+    for (const f of h.forwards) {
+      const on = s.forwards.some((x) => x.hostId === h.id && x.forwardId === f.id);
+      const what = f.kind === "dynamic" ? `SOCKS5 proxy on ${f.localPort}` : f.kind === "remote" ? `server port ${f.remotePort} → ${f.localPort} here` : `${f.localPort} → ${f.remoteHost}:${f.remotePort}`;
+      items.push({
+        id: `tunnel:${h.id}:${f.id}`,
+        title: `${on ? "Stop" : "Start"} tunnel: ${what}`,
+        subtitle: h.name,
+        group: "Tunnels",
+        production: h.production,
+        icon: <ArrowLeftRight size={I} />,
+        keywords: "port forward ssh",
+        run: () => void toggleForward(h, f),
+      });
+    }
+  }
   for (const w of s.library.workspaces) {
     items.push({ id: `ws:${w.id}`, title: `Open workspace: ${w.name}`, group: "Workspaces", icon: <LayoutGrid size={I} />, run: () => openWorkspace(w.id) });
   }
@@ -80,6 +105,7 @@ registerPaletteSource("work", () => {
     app("newcmd", "Save workspace (open terminals)…", <LayoutGrid size={I} />, () => s.openTab({ kind: "commands", title: "Commands" }, { unique: true }), "layout"),
     app("saveout", "Save terminal output…", <Download size={I} />, saveTerminalOutput, "scrollback export log file"),
     app("transfers", "Transfers", <ArrowDownUp size={I} />, () => s.setTransfersOpen(true), "uploads downloads copy queue progress"),
+    app("tunnels", "Tunnels", <ArrowLeftRight size={I} />, () => s.setTunnelsOpen(true), "port forward socks proxy database traffic"),
     app("activity", "Activity & history", <History size={I} />, () => s.openTab({ kind: "activity", title: "Activity" }, { unique: true }), "queries log runs transfers"),
   );
   return items;

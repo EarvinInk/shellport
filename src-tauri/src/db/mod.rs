@@ -13,6 +13,11 @@
 //! 4. add its entry to `src/lib/dbEngines.ts` in the frontend.
 
 pub mod drivers;
+pub mod edit;
+pub mod lexer;
+#[cfg(test)]
+mod live_tests;
+pub mod plan;
 pub mod registry;
 pub mod risk;
 pub mod session;
@@ -28,10 +33,27 @@ use zeroize::Zeroizing;
 #[serde(rename_all = "lowercase")]
 pub enum DbEngine {
     Postgres,
+    /// MySQL and MariaDB.
+    Mysql,
+    Sqlite,
 }
 
 impl DbEngine {
-    pub const ALL: &'static [DbEngine] = &[DbEngine::Postgres];
+    pub const ALL: &'static [DbEngine] = &[DbEngine::Postgres, DbEngine::Mysql, DbEngine::Sqlite];
+
+    /// The database is a file, not a server: `database` holds its path and an
+    /// SSH host means "fetch it over SFTP".
+    pub fn is_file(self) -> bool {
+        self == DbEngine::Sqlite
+    }
+
+    /// Quote a name for use in SQL.
+    pub fn quote(self, name: &str) -> String {
+        match self {
+            DbEngine::Mysql => format!("`{}`", name.replace('`', "``")),
+            _ => quote_ident(name),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -80,6 +102,8 @@ pub struct ConnectParams {
     pub options: BTreeMap<String, String>,
     /// Ask the server to refuse writes for this session.
     pub read_only: bool,
+    /// Holds a fetched copy of a file database; deleted with the session.
+    pub temp: Option<tempfile::TempDir>,
 }
 
 /// A node in the lazily loaded schema tree. `path` identifies it when asking
@@ -110,7 +134,7 @@ pub struct ColumnMeta {
 }
 
 /// One result value. Engines map their native types onto these.
-#[derive(Clone, Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "t", content = "v", rename_all = "lowercase")]
 pub enum Cell {
     Null,
@@ -119,7 +143,24 @@ pub enum Cell {
     Float(f64),
     Text(String),
     Json(String),
+    /// Binary data as `\\x` and hex digits.
     Bytes(String),
+}
+
+impl Cell {
+    /// A whole number. The UI's numbers are exact only up to 2^53, so bigger
+    /// ones (64-bit ids) travel as text.
+    pub fn int(v: i64) -> Cell {
+        if v.unsigned_abs() <= 1 << 53 {
+            Cell::Int(v)
+        } else {
+            Cell::Text(v.to_string())
+        }
+    }
+
+    pub fn bytes(b: &[u8]) -> Cell {
+        Cell::Bytes(format!("\\x{}", data_encoding::HEXLOWER.encode(b)))
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -131,6 +172,51 @@ pub struct StatementResult {
     pub rows_affected: Option<u64>,
     /// More rows existed than the row limit allowed.
     pub truncated: bool,
+    /// The table the rows come from, when they can be edited (see `edit`).
+    pub source: Option<edit::Source>,
+}
+
+/// Names for autocomplete.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Completions {
+    /// Tables in this schema can be named without it.
+    pub default_schema: String,
+    pub tables: Vec<CompletionTable>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct CompletionTable {
+    pub schema: String,
+    pub name: String,
+    pub columns: Vec<String>,
+}
+
+/// Columns offered for autocomplete at most, to keep huge schemas quick.
+pub const COMPLETION_LIMIT: usize = 100_000;
+
+impl Completions {
+    /// Collect (schema, table, column) rows that are sorted by table.
+    pub fn collect(
+        default_schema: String,
+        rows: impl IntoIterator<Item = (String, String, String)>,
+    ) -> Self {
+        let mut tables: Vec<CompletionTable> = Vec::new();
+        for (schema, name, column) in rows {
+            match tables.last_mut() {
+                Some(t) if t.name == name && t.schema == schema => t.columns.push(column),
+                _ => tables.push(CompletionTable {
+                    schema,
+                    name,
+                    columns: vec![column],
+                }),
+            }
+        }
+        Completions {
+            default_schema,
+            tables,
+        }
+    }
 }
 
 /// Whether the session is inside an explicit transaction block.
@@ -163,6 +249,7 @@ pub trait DbDriver: Send + Sync {
 
 #[async_trait]
 pub trait DbSession: Send + Sync {
+    fn engine(&self) -> DbEngine;
     fn server_version(&self) -> String;
     /// Children of the node at `path`; the empty path lists the top level.
     async fn children(&self, path: &[String]) -> Result<Vec<SchemaNode>>;
@@ -175,6 +262,19 @@ pub trait DbSession: Send + Sync {
     fn is_closed(&self) -> bool;
     /// Current transaction state (see [`TxState`]).
     async fn tx_state(&self) -> Result<TxState>;
+    /// Table and column names for autocomplete, without system schemas.
+    async fn completions(&self) -> Result<Completions>;
+    /// The statement that creates the object at `path`.
+    async fn definition(&self, path: &[String]) -> Result<String>;
+    /// The plan of one statement; `analyze` also runs it to measure.
+    async fn explain(&self, sql: &str, analyze: bool) -> Result<plan::Plan>;
+    /// What row editing needs to know about a table.
+    async fn table_info(&self, schema: &str, table: &str) -> Result<edit::TableInfo>;
+    /// How to write values in this session.
+    async fn style(&self) -> Result<edit::Style>;
+    /// Run statements in order, stopping at the first error. Returns the rows
+    /// each one matched.
+    async fn execute(&self, stmts: &[String]) -> Result<Vec<u64>>;
 }
 
 /// Prefix of the error returned when a session's connection has dropped;
@@ -206,6 +306,17 @@ mod tests {
             serde_json::to_string(&Cell::Null).unwrap(),
             r#"{"t":"null"}"#
         );
+    }
+
+    #[test]
+    fn big_integers_keep_every_digit() {
+        assert_eq!(Cell::int(-7), Cell::Int(-7));
+        assert_eq!(
+            Cell::int(9_007_199_254_740_993),
+            Cell::Text("9007199254740993".into())
+        );
+        assert_eq!(Cell::int(i64::MIN), Cell::Text(i64::MIN.to_string()));
+        assert_eq!(Cell::bytes(&[0, 255]), Cell::Bytes("\\x00ff".into()));
     }
 
     #[test]

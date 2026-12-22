@@ -1,5 +1,10 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
+  AlgorithmCatalog,
+  KeyFileInfo,
+  SecretSource,
+  TunnelView,
+  MonitorSample,
   BackupRestored,
   BackupSummary,
   ActivityEntry,
@@ -12,7 +17,11 @@ import type {
   DbUrl,
   HostImportPreview,
   HostStatus,
+  DbCompletions,
   DbConnected,
+  DbRowEdit,
+  DbTableInfo,
+  QueryPlan,
   DbProfile,
   EngineInfo,
   QueryOutcome,
@@ -65,6 +74,13 @@ export const api = {
   secretSave: (input: SecretInput) => invoke<SecretMeta>("secret_save", { input }),
   secretDelete: (id: string) => invoke<void>("secret_delete", { id }),
   secretReveal: (id: string) => invoke<{ value: string; passphrase?: string | null }>("secret_reveal", { id }),
+  /** Copies in the backend and wipes the clipboard later; returns after how many seconds. */
+  secretCopy: (id: string) => invoke<number>("secret_copy", { id }),
+  secretSourceTest: (source: SecretSource) => invoke<void>("secret_source_test", { source }),
+  keySetup: (hostId: string) => invoke<Host>("key_setup", { hostId }),
+  keyFileInfo: (path: string) => invoke<KeyFileInfo>("key_file_info", { path }),
+  keyFileFix: (path: string) => invoke<KeyFileInfo>("key_file_fix", { path }),
+  algorithmCatalog: () => invoke<AlgorithmCatalog>("algorithm_catalog"),
   secretPublicKey: (id: string) => invoke<string>("secret_public_key", { id }),
   secretGenerateKey: (name: string) => invoke<SecretMeta>("secret_generate_key", { name }),
 
@@ -86,6 +102,9 @@ export const api = {
   forwardStop: (hostId: string, forwardId: string) => invoke<boolean>("forward_stop", { hostId, forwardId }),
   sshConfigPreview: (path?: string) => invoke<SshConfigEntry[]>("ssh_config_preview", { path }),
   sshConfigImport: (aliases: string[], path?: string) => invoke<number>("ssh_config_import", { aliases, path }),
+  tunnelsList: () => invoke<TunnelView[]>("tunnels_list"),
+  tunnelOpen: (hostId: string, host: string, port: number) => invoke<number>("tunnel_open", { hostId, host, port }),
+  tunnelStop: (id: string) => invoke<boolean>("tunnel_stop", { id }),
   forwardStart: (hostId: string, forwardId: string) => invoke<string>("forward_start", { hostId, forwardId }),
   taskCancel: (taskId: string) => invoke<boolean>("task_cancel", { taskId }),
   tasksActive: () => invoke<string[]>("tasks_active"),
@@ -100,6 +119,16 @@ export const api = {
   dbDisconnect: (sessionId: string) => invoke<void>("db_disconnect", { sessionId }),
   dbChildren: (sessionId: string, path: string[]) => invoke<SchemaNode[]>("db_children", { sessionId, path }),
   dbQuery: (sessionId: string, sql: string, rowLimit: number, confirmed = false) => invoke<QueryOutcome>("db_query", { sessionId, sql, rowLimit, confirmed }),
+  dbCompletions: (sessionId: string) => invoke<DbCompletions>("db_completions", { sessionId }),
+  dbDefinition: (sessionId: string, path: string[]) => invoke<string>("db_definition", { sessionId, path }),
+  dbExplain: (sessionId: string, sql: string, analyze: boolean) => invoke<QueryPlan>("db_explain", { sessionId, sql, analyze }),
+  dbTableInfo: (sessionId: string, schema: string, table: string) => invoke<DbTableInfo>("db_table_info", { sessionId, schema, table }),
+  /** Without `confirmed` nothing runs: the statements come back for review. */
+  dbEditRows: (sessionId: string, schema: string, table: string, edits: DbRowEdit[], confirmed: boolean) =>
+    invoke<string[]>("db_edit_rows", { sessionId, schema, table, edits, confirmed }),
+  dbPickFile: () => invoke<string | null>("db_pick_file"),
+  /** Ask where to save, then write. Null when cancelled. */
+  dbExport: (fileName: string, text: string) => invoke<string | null>("db_export", { fileName, text }),
   dbTxState: (sessionId: string) => invoke<TxState>("db_tx_state", { sessionId }),
   dbCancel: (sessionId: string) => invoke<void>("db_cancel", { sessionId }),
 
@@ -180,6 +209,10 @@ export const api = {
   transferCancel: (id: string) => invoke<void>("transfer_cancel", { id }),
   transferStartNow: (id: string) => invoke<void>("transfer_start_now", { id }),
   transferClear: (ids?: string[]) => invoke<void>("transfer_clear", { ids }),
+
+  // server monitor, command suggestions
+  monitorSample: (hostId: string | null, processes: boolean, connections: boolean) => invoke<MonitorSample>("monitor_sample", { hostId, processes, connections }),
+  hostCommands: (hostId: string) => invoke<string[]>("host_commands", { hostId }),
 
   // docker
   dockerInfo: (endpoint: string) => invoke<EndpointInfo>("docker_info", { endpoint }),

@@ -1,3 +1,4 @@
+import { parseEndpoint } from "./lib/endpoint";
 import { create } from "zustand";
 import { api, errMsg } from "./lib/ipc";
 import type { DbProfile, Host, HostStatus, Library, PaneNode, SecretMeta, Settings, TransferView, VaultStatus } from "./lib/types";
@@ -44,6 +45,9 @@ interface AppStore {
   refreshLibrary: () => Promise<void>;
   /** Live broadcast groups: tab id → pane ids typing goes to (M2.3). */
   broadcast: Record<string, string[]>;
+  /** Terminal tabs with the system monitor open (M5.1). */
+  monitor: Record<string, boolean>;
+  toggleMonitor: (tabId: string) => void;
   setBroadcast: (tabId: string, panes: string[] | null) => void;
   /** Background tabs with new output since last viewed (M2.4). */
   tabActivity: Record<string, boolean>;
@@ -54,6 +58,8 @@ interface AppStore {
   setTransfers: (t: TransferView[]) => void;
   upsertTransfer: (t: TransferView) => void;
   transfersOpen: boolean;
+  tunnelsOpen: boolean;
+  setTunnelsOpen: (o: boolean) => void;
   setTransfersOpen: (o: boolean) => void;
   /** Ask an SFTP tab to show a folder (e.g. a favourite picked in the palette). */
   sftpGoto: { hostId: string; path: string; n: number } | null;
@@ -194,6 +200,8 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
   broadcast: {},
+  monitor: {},
+  toggleMonitor: (tabId) => set((s) => ({ monitor: { ...s.monitor, [tabId]: !s.monitor[tabId] } })),
   setBroadcast: (tabId, panes) =>
     set((s) => {
       const broadcast = { ...s.broadcast };
@@ -216,6 +224,8 @@ export const useApp = create<AppStore>((set, get) => ({
       return { transfers: next };
     }),
   transfersOpen: false,
+  tunnelsOpen: false,
+  setTunnelsOpen: (tunnelsOpen) => set({ tunnelsOpen }),
   setTransfersOpen: (transfersOpen) => set({ transfersOpen }),
   sftpGoto: null,
   gotoSftp: (hostId, path) => {
@@ -283,7 +293,7 @@ export const useApp = create<AppStore>((set, get) => ({
         if (t.kind === "panes") return paneHosts(t.layout).every((h) => hostIds.has(h));
         if ("hostId" in t) return hostIds.has(t.hostId);
         if ("dbId" in t) return dbIds.has(t.dbId);
-        if ("endpoint" in t) return t.endpoint === "local" || hostIds.has(t.endpoint);
+        if ("endpoint" in t) return parseEndpoint(t.endpoint).place === "local" || hostIds.has(parseEndpoint(t.endpoint).place);
         return true;
       });
       const activeTab = tabs.some((t) => t.id === sess.activeTab) ? sess.activeTab! : (tabs[0]?.id ?? null);

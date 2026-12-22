@@ -1,10 +1,11 @@
 import { ask } from "@tauri-apps/plugin-dialog";
-import { Lock, Play, Trash2 } from "lucide-react";
+import { FolderOpen, Lock, Play, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DB_ENGINES, SSL_LABELS } from "../lib/dbEngines";
 import { api, errMsg } from "../lib/ipc";
 import type { DbEngine, DbProfile, DbSafety, DbUrl, SslMode } from "../lib/types";
 import { useApp } from "../store";
+import { newSource, SecretSourceFields } from "./SecretSourceFields";
 import { Button, Checkbox, Field, Input, Modal, Select } from "./ui";
 
 const blank = (): DbProfile => ({
@@ -17,6 +18,7 @@ const blank = (): DbProfile => ({
   database: "",
   username: "",
   passwordSecretId: null,
+  passwordSource: null,
   viaHostId: null,
   sslMode: "prefer",
   safety: "confirm",
@@ -61,10 +63,18 @@ export function DbEditor() {
       return { ...p, options };
     });
 
+  const switchEngine = (id: DbEngine) => (p: DbProfile): DbProfile => {
+    const next = DB_ENGINES[id];
+    if (p.engine === id) return p;
+    // A file path makes no sense as a database name, nor the other way round.
+    const database = !!next.file === !!DB_ENGINES[p.engine].file ? p.database : "";
+    return { ...p, engine: id, database, port: next.defaultPort, sslMode: next.sslModes.includes(p.sslMode) ? p.sslMode : (next.sslModes[0] ?? "disable"), options: {} };
+  };
+
   /** Store a newly typed password in the vault and point the profile at it. */
   const withPassword = async (): Promise<DbProfile> => {
     // A password can only be stored in an unlocked vault; never anywhere else.
-    if (!inlinePw || !vault.unlocked) return d;
+    if (!inlinePw || !vault.unlocked || engine.file) return d;
     const meta = await api.secretSave({
       name: `${d.name || d.host} database password`,
       kind: "password",
@@ -125,7 +135,8 @@ export function DbEditor() {
 
   const needsVault = !vault.unlocked;
   const via = hosts.find((h) => h.id === d.viaHostId);
-  const missing = d.host.trim() ? null : "Enter the database host first";
+  const missing = engine.file ? (d.database.trim() ? null : "Choose the database file first") : d.host.trim() ? null : "Enter the database host first";
+  const copy = !!engine.file && !!via;
   const passwords = secrets.filter((s) => s.kind === "password");
 
   return (
@@ -165,10 +176,7 @@ export function DbEditor() {
             <Field label="Engine">
               <Select
                 value={d.engine}
-                onChange={(e) => {
-                  const next = DB_ENGINES[e.target.value as DbEngine];
-                  setD((p) => ({ ...p, engine: next.id, port: next.defaultPort, sslMode: next.sslModes.includes(p.sslMode) ? p.sslMode : (next.sslModes[0] ?? "disable"), options: {} }));
-                }}
+                onChange={(e) => setD(switchEngine(e.target.value as DbEngine))}
               >
                 {Object.values(DB_ENGINES).map((x) => (
                   <option key={x.id} value={x.id}>
@@ -211,7 +219,9 @@ export function DbEditor() {
         <Section title="Connection">
           <ConnectionString
             onParsed={(u) => {
-              setD((p) => ({
+              setD((old) => {
+                const p = u.engine ? switchEngine(u.engine)(old) : old;
+                return {
                 ...p,
                 host: u.host,
                 port: u.port ?? p.port,
@@ -219,7 +229,8 @@ export function DbEditor() {
                 username: u.username || p.username,
                 sslMode: u.sslMode ?? p.sslMode,
                 options: { ...p.options, ...u.options },
-              }));
+                };
+              });
               if (u.password) setInlinePw(u.password);
             }}
           />
@@ -227,7 +238,11 @@ export function DbEditor() {
             label="Connect through"
             className="mb-4"
             hint={
-              via
+              engine.file
+                ? via
+                  ? `Shellport fetches a copy from ${via.name} over SFTP each time you connect, and opens it read-only.`
+                  : "Pick an SSH host to look into a file on that server."
+                : via
                 ? `Reached from ${via.name} over a private SSH tunnel; nothing is opened on your network.`
                 : hosts.length
                   ? "Pick an SSH host to reach a database that only that server can see."
@@ -235,14 +250,27 @@ export function DbEditor() {
             }
           >
             <Select value={d.viaHostId ?? ""} onChange={(e) => set("viaHostId", e.target.value || null)}>
-              <option value="">Direct connection</option>
+              <option value="">{engine.file ? "File on this computer" : "Direct connection"}</option>
               {hosts.map((h) => (
                 <option key={h.id} value={h.id}>
-                  SSH tunnel via {h.name} ({h.username}@{h.hostname})
+                  {engine.file ? "File on" : "SSH tunnel via"} {h.name} ({h.username}@{h.hostname})
                 </option>
               ))}
             </Select>
           </Field>
+          {engine.file ? (
+            <Field label="Database file (required)" hint={via ? `Path on ${via.name}; ~/ is ${via.username}'s home folder` : undefined}>
+              <div className="flex gap-2">
+                <Input value={d.database} onChange={(e) => set("database", e.target.value)} placeholder={via ? "/srv/app/data.db" : "~/data.db"} spellCheck={false} aria-required />
+                {!via && (
+                  <Button type="button" onClick={() => api.dbPickFile().then((p) => p && set("database", p), error)}>
+                    <FolderOpen size={14} /> Browse…
+                  </Button>
+                )}
+              </div>
+            </Field>
+          ) : (
+          <>
           <div className="grid grid-cols-[1fr_7rem] gap-4">
             <Field label="Host (required)" hint={via ? `As ${via.name} sees it, e.g. 127.0.0.1 or db.internal` : undefined}>
               <Input
@@ -267,8 +295,11 @@ export function DbEditor() {
               <Input value={d.username} onChange={(e) => set("username", e.target.value)} placeholder={engine.usernamePlaceholder} />
             </Field>
           </div>
-          <div className="mt-4">
-            {needsVault ? (
+          <div className="mt-4 space-y-4">
+            <Checkbox label="Get the password from a password manager" checked={!!d.passwordSource} onChange={(v) => setD((p) => ({ ...p, passwordSource: v ? newSource() : null, passwordSecretId: null }))} />
+            {d.passwordSource ? (
+              <SecretSourceFields value={d.passwordSource} onChange={(s) => set("passwordSource", s)} />
+            ) : needsVault ? (
               <div className="flex items-center gap-3 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2.5 text-sm text-warn">
                 <Lock size={15} /> <span className="flex-1">
                   {inlinePw
@@ -297,6 +328,8 @@ export function DbEditor() {
               </div>
             )}
           </div>
+          </>
+          )}
         </Section>
 
         <Section title="Safety">
@@ -306,11 +339,12 @@ export function DbEditor() {
                 key={o.value}
                 type="button"
                 role="radio"
-                aria-checked={d.safety === o.value}
+                aria-checked={copy ? o.value === "read-only" : d.safety === o.value}
+                disabled={copy}
                 onClick={() => set("safety", o.value)}
                 className={
                   "rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer " +
-                  (d.safety === o.value ? "border-accent bg-accent/10" : "border-border hover:bg-surface-3")
+                  ((copy ? o.value === "read-only" : d.safety === o.value) ? "border-accent bg-accent/10" : copy ? "border-border opacity-50" : "border-border hover:bg-surface-3")
                 }
               >
                 <div className="text-sm font-medium">{o.label}</div>
@@ -326,7 +360,8 @@ export function DbEditor() {
                 : "Marks its tabs and makes risky statements always ask first, even with safety Off."}
             </span>
           </div>
-          {d.safety === "read-only" && (
+          {copy && <p className="mt-2 text-xs text-fg-subtle">A file on a server is opened as a copy, so it is always read-only.</p>}
+          {!copy && !engine.file && d.safety === "read-only" && (
             <p className="mt-2 text-xs text-fg-subtle">
               Shellport asks the server to refuse writes for this session. For a hard guarantee, also connect with a database role that only has read access.
             </p>
@@ -367,7 +402,7 @@ export function DbEditor() {
   );
 }
 
-/** Paste a postgres:// URL to fill the form; its password goes to the vault on save. */
+/** Paste a connection URL to fill the form; its password goes to the vault on save. */
 function ConnectionString({ onParsed }: { onParsed: (u: DbUrl) => void }) {
   const [url, setUrl] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -382,14 +417,14 @@ function ConnectionString({ onParsed }: { onParsed: (u: DbUrl) => void }) {
     }
   };
   return (
-    <Field label="Paste a connection string (optional)" className="mb-4" hint={err ?? "postgres://user:password@host:5432/database?sslmode=require. The password is moved to the vault when you save."}>
+    <Field label="Paste a connection string (optional)" className="mb-4" hint={err ?? "postgres://user:password@host:5432/database, or a mysql:// or sqlite: URL. The password is moved to the vault when you save."}>
       <div className="flex gap-2">
         <Input
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           onPaste={(e) => {
             const v = e.clipboardData.getData("text");
-            if (/^postgres(ql)?:\/\//i.test(v.trim())) {
+            if (/^(postgres(ql)?|mysql|mariadb):\/\/|^sqlite:/i.test(v.trim())) {
               e.preventDefault();
               fill(v);
             }

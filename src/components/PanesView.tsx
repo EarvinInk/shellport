@@ -1,11 +1,12 @@
 import { ask } from "@tauri-apps/plugin-dialog";
 import clsx from "clsx";
-import { Columns2, Radio, Rows2, X } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { Activity, Columns2, Radio, Rows2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/ipc";
 import { allPanes, commandAppliesTo, fillCommand, layoutRects, leaf, removePane, setRatio, splitPane } from "../lib/panes";
 import type { PaneNode, PaneTarget } from "../lib/types";
 import { onTabClosed, terminalWriter, useApp, type Tab } from "../store";
+import { MonitorPanel } from "./MonitorPanel";
 import { TerminalView } from "./TerminalView";
 import { Button, IconButton } from "./ui";
 
@@ -73,6 +74,14 @@ export function PanesView({ tab, active }: { tab: TermTab; active: boolean }) {
   const group = useApp((s) => s.broadcast[tab.id]);
   const boxRef = useRef<HTMLDivElement>(null);
   const many = panes.length > 1;
+  const monitor = useApp((s) => !!s.monitor[tab.id]);
+  // The monitor follows the pane you are working in.
+  const [current, setCurrent] = useState<string | null>(null);
+  const focus = (id: string) => {
+    focused.set(tab.id, id);
+    setCurrent(id);
+  };
+  const watched = (allPanes(layout).find((p) => p.id === current) ?? allPanes(layout)[0]).target;
 
   // Closing the whole tab ends the tmux sessions of all its panes.
   useEffect(() => {
@@ -118,7 +127,8 @@ export function PanesView({ tab, active }: { tab: TermTab; active: boolean }) {
           </Button>
         </div>
       )}
-      <div ref={boxRef} className="relative min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1">
+      <div ref={boxRef} className="relative min-w-0 flex-1">
         {panes.map(({ id, rect }) => {
           const pane = allPanes(layout).find((p) => p.id === id)!;
           const inGroup = !!group?.includes(id);
@@ -127,8 +137,8 @@ export function PanesView({ tab, active }: { tab: TermTab; active: boolean }) {
               key={id}
               className={clsx("group/pane absolute", many && "border border-border", inGroup && "ring-1 ring-inset ring-warn/60")}
               style={{ left: `${rect.x}%`, top: `${rect.y}%`, width: `${rect.w}%`, height: `${rect.h}%` }}
-              onFocusCapture={() => focused.set(tab.id, id)}
-              onMouseDown={() => focused.set(tab.id, id)}
+              onFocusCapture={() => focus(id)}
+              onMouseDown={() => focus(id)}
             >
               <PaneTerminal tab={tab} paneId={id} target={pane.target} active={active} single={!many} />
               <div className="absolute right-3 top-1.5 z-10 hidden gap-0.5 rounded-md border border-border bg-surface-2/95 p-0.5 shadow-lg group-hover/pane:flex">
@@ -137,6 +147,9 @@ export function PanesView({ tab, active }: { tab: TermTab; active: boolean }) {
                 </IconButton>
                 <IconButton title="Split down" className="h-6 w-6" onClick={() => splitTab(tab.id, "col", undefined, id)}>
                   <Rows2 size={13} />
+                </IconButton>
+                <IconButton title={monitor ? "Hide system monitor" : "System monitor"} className={clsx("h-6 w-6", monitor && "text-accent")} onClick={() => (focus(id), useApp.getState().toggleMonitor(tab.id))}>
+                  <Activity size={13} />
                 </IconButton>
                 {many && (
                   <IconButton
@@ -168,6 +181,8 @@ export function PanesView({ tab, active }: { tab: TermTab; active: boolean }) {
           />
         ))}
       </div>
+      {monitor && <MonitorPanel hostId={watched.kind === "ssh" ? watched.hostId : null} active={active} onClose={() => useApp.getState().toggleMonitor(tab.id)} />}
+      </div>
     </div>
   );
 }
@@ -195,6 +210,7 @@ function PaneTerminal({ tab, paneId, target, active, single }: { tab: TermTab; p
       onLost={host?.onDisconnect ?? "reconnect"}
       probeHostId={target.hostId}
       transfers={{ zmodem: !!host?.zmodem }}
+      suggestFor={host?.suggestCommands ? host : undefined}
       onCloseTab={() => (single ? closeTab(tab.id) : closePane(tab.id, paneId))}
       onOpened={() => {
         // Saved commands marked "run on connect" (M2.2): typed once per new

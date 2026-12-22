@@ -5,8 +5,35 @@ All notable changes to Shellport are listed here. Versions follow [semantic vers
 ## [Unreleased]
 
 ### Added
+- **MySQL, MariaDB and SQLite** databases, besides PostgreSQL. SQLite files open from this computer, or from a server as a read-only copy fetched over SFTP. `mysql://`, `mariadb://` and `sqlite:` connection strings work too.
+- **Edit rows in the results**: change cells, add and delete rows, review the SQL, then save everything or nothing. Needs a primary key; always asks first, and is off on read-only connections.
+- **SQL autocomplete** for tables and columns, following aliases and the tables in the query, and a word-wrap switch (Alt+Z).
+- **Copy or export results** as CSV, JSON or INSERT statements: the selected rows or all loaded ones, to the clipboard or a file.
+- **Explain**: the query plan as a tree with rows, costs and the slowest step highlighted, estimated or measured.
+- **Show CREATE statement** for tables, views and functions, from the schema tree's right-click menu.
+- **System monitor** beside a terminal: CPU, memory, disks and network with short graphs, and processes and connections when you ask for them. It reads the server over the connection that is already open, only while the panel is visible, and installs nothing.
+- **Podman** in the containers view, on this computer and over SSH, next to Docker. If Podman's API isn't running, Shellport starts it for as long as the view is in use.
+- **Command suggestions** (off by default, per host): while you type a command name, Shellport offers programs found on the server and your saved commands, with a one-line description. Tab fills in the name and never runs it. Your shell history is never read.
 - Releases include a `SHA256SUMS` file to verify downloads.
+- **Tunnels view**: every running port forward and database tunnel in one list, with throughput, uptime, open connections and the last error. Start and stop saved forwards there, from the palette, or from a tray icon (shown once a host has a forward; can be turned off in Settings).
+- **Remote forwards** (`ssh -R`), which come back by themselves after a dropped connection, and **SOCKS5 proxies** (`ssh -D`), besides local forwards.
+- Ctrl+click an address with a port in a terminal to **open a tunnel** to it.
+- **Routes**: reach a host through a SOCKS5 proxy or a ProxyCommand (also read from and written to `~/.ssh/config`), besides a jump host. An optional **command before connecting**, such as a VPN check, stops the connection when it fails and shows why. Neither uses a shell.
+- **OpenSSH certificates**: user certificates (found next to the key file, or chosen per host) and host certificates (`@cert-authority` in `known_hosts`).
+- **FIDO2 security keys** (`ed25519-sk`, `ecdsa-sk`) through ssh-agent.
+- **Agent forwarding** and **X11 forwarding** per host, off by default, each with a warning about what it lets the server do.
+- **Set up key login** in the host editor: makes a key in the vault, adds it to the server, checks that it works and only then switches the host to it. Key files other users can read are pointed out and fixed in one click.
+- **Passwords from a password manager**: read a host or database password, or a key's passphrase, from the system keyring, `pass`, KeePassXC, Bitwarden or 1Password each time you connect.
+- **Algorithm presets** per host: Secure, Compatible (for old routers and appliances) or a custom choice with risk labels. When a server has no algorithm in common, the message says what it offers.
 - The licenses of all third-party software included in Shellport are listed in `THIRD_PARTY_LICENSES.md`, installed with the app and attached to each release.
+
+### Changed
+- Stopping a port forward also closes the connections open through it.
+- Copied vault secrets go straight to the clipboard without passing through the window, and are cleared after 30 seconds only if they are still there.
+- Hosts files (JSON or CSV) never carry commands to run, password manager entries, or agent and X11 forwarding. Restoring a backup lists the programs its hosts would run on this computer.
+
+### Security
+- Channels opened by a server towards this computer are refused unless you turned on the matching feature for that host.
 
 ## [0.2.1] - 2026-11-11
 

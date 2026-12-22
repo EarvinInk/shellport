@@ -27,17 +27,68 @@ export interface VaultStatus {
 }
 
 export type AuthMethod =
-  | { type: "password"; secretId?: string | null }
+  | { type: "password"; secretId?: string | null; source?: SecretSource | null }
   | { type: "vault_key"; secretId?: string | null }
-  | { type: "key_file"; path: string; passphraseSecretId?: string | null }
+  | { type: "key_file"; path: string; passphraseSecretId?: string | null; passphraseSource?: SecretSource | null }
   | { type: "agent" };
 
+/** Where to find a secret in a password manager; never the secret itself. */
+export interface SecretSource {
+  kind: "keyring" | "pass" | "keepassxc" | "bitwarden" | "onepassword";
+  reference: string;
+  /** KeePassXC database file. */
+  database?: string | null;
+}
+
+/** `localPort` is the end on this computer, `remoteHost:remotePort` the server's. */
 export interface PortForward {
   id: string;
+  kind: "local" | "remote" | "dynamic";
   localPort: number;
   remoteHost: string;
   remotePort: number;
   autoStart: boolean;
+}
+
+/** A running tunnel and its traffic (M4.1). */
+export interface TunnelView {
+  id: string;
+  hostId: string;
+  kind: "local" | "remote" | "dynamic" | "database";
+  /** The saved forward or database it belongs to; `once-…` for one-off tunnels. */
+  ownerId: string;
+  name?: string | null;
+  localPort: number;
+  remoteHost: string;
+  remotePort: number;
+  uptime: number;
+  up: number;
+  down: number;
+  open: number;
+  total: number;
+  error?: string | null;
+}
+
+export type Proxy =
+  | { type: "socks5"; address: string; port: number; username?: string | null; passwordSecretId?: string | null }
+  | { type: "command"; command: string };
+
+export interface Algorithms {
+  preset: "default" | "compatible" | "secure" | "custom";
+  kex?: string[];
+  hostKeys?: string[];
+  ciphers?: string[];
+  macs?: string[];
+}
+
+export type AlgorithmCatalog = Record<"kex" | "hostKeys" | "ciphers" | "macs", { name: string; risk: "strong" | "ok" | "weak" }[]>;
+
+export interface KeyFileInfo {
+  exists: boolean;
+  tooOpen: boolean;
+  /** On a FIDO2 security key. */
+  hardware: boolean;
+  certificate?: string | null;
 }
 
 export interface Host {
@@ -49,6 +100,14 @@ export interface Host {
   username: string;
   auth: AuthMethod;
   jumpHostId?: string | null;
+  /** Instead of a jump host. */
+  proxy?: Proxy | null;
+  /** Local command run before connecting. */
+  preConnect?: string | null;
+  certificateFile?: string | null;
+  agentForward?: boolean;
+  x11Forward?: boolean;
+  algorithms?: Algorithms;
   dockerSocket?: string | null;
   tags: string[];
   color?: string | null;
@@ -67,15 +126,34 @@ export interface Host {
   favoritePaths?: string[];
   /** Watch terminal output for ZModem (rz/sz) transfers. */
   zmodem?: boolean;
+  /** Suggest command names while typing. */
+  suggestCommands?: boolean;
   /** Kept in sync with this `Host` entry in ~/.ssh/config. */
   sshConfigAlias?: string | null;
   /** Save terminal output to log files. */
   logTerminal?: boolean;
 }
 
+/** One reading of a server; counters grow since boot. */
+export interface MonitorSample {
+  uptime: number;
+  hostname: string;
+  os: string;
+  kernel: string;
+  load: number[];
+  /** The first is all cores together. */
+  cpus: { total: number; idle: number; iowait: number; steal: number }[];
+  mem: { total: number; available: number; swapTotal: number; swapFree: number };
+  filesystems: { device: string; mount: string; total: number; used: number; available: number }[];
+  disks: { name: string; read: number; written: number }[];
+  nets: { name: string; rx: number; tx: number }[];
+  processes: { pid: number; user: string; name: string; command: string; state: string; ticks: number; memory: number }[] | null;
+  connections: { proto: string; state: string; local: string; peer: string; process: string | null }[] | null;
+}
+
 export interface HostStatus {
   id: string;
-  /** null: not checked (behind a jump host that is up). */
+  /** null: not checked (behind a proxy, or a jump host that is up). */
   up: boolean | null;
 }
 
@@ -91,6 +169,7 @@ export interface SshConfigEntry {
   port?: number | null;
   identityFile?: string | null;
   proxyJump?: string | null;
+  proxyCommand?: string | null;
 }
 
 export type TermEvent =
@@ -202,6 +281,8 @@ export interface Settings {
   backgroundNotices: boolean;
   /** Command for "Open in my editor" (e.g. `code --wait`); empty uses the desktop's default app. */
   externalEditor: string;
+  /** Tray icon to start and stop saved port forwards. */
+  trayIcon: boolean;
 }
 
 // ---------- commands, workspaces, activity ----------
@@ -284,6 +365,8 @@ export interface AuthPrompt {
   name: string;
   instructions: string;
   prompts: { prompt: string; echo: boolean }[];
+  /** Asked by this computer (a password manager), not the server. */
+  local: boolean;
 }
 
 export interface HostKeyPrompt {
@@ -346,7 +429,7 @@ export interface NetworkInfo {
 // ---------- databases ----------
 
 /** Must match `db::DbEngine` in the backend. */
-export type DbEngine = "postgres";
+export type DbEngine = "postgres" | "mysql" | "sqlite";
 
 export type SslMode = "disable" | "prefer" | "require" | "verify-full";
 
@@ -365,6 +448,7 @@ export interface DbProfile {
   database: string;
   username: string;
   passwordSecretId?: string | null;
+  passwordSource?: SecretSource | null;
   viaHostId?: string | null;
   sslMode: SslMode;
   safety: DbSafety;
@@ -406,6 +490,68 @@ export interface StatementResult {
   rows: Cell[][];
   rowsAffected?: number | null;
   truncated: boolean;
+  /** The table behind the rows when they can be edited, with the table column behind each result column. */
+  source?: { schema: string; table: string; columns: (string | null)[] } | null;
+}
+
+export interface DbTableColumn {
+  name: string;
+  typeName: string;
+  primaryKey: boolean;
+  nullable: boolean;
+  default?: string | null;
+  generated: boolean;
+  numeric: boolean;
+  binary: boolean;
+}
+
+export interface DbTableInfo {
+  schema: string;
+  table: string;
+  columns: DbTableColumn[];
+  /** Why rows can't be edited, if they can't. */
+  locked?: string | null;
+}
+
+/** `value: null` is NULL. */
+export interface DbNewValue {
+  column: string;
+  value: string | null;
+}
+
+export interface DbKeyPart {
+  column: string;
+  value: Cell;
+}
+
+export type DbRowEdit = { kind: "update"; key: DbKeyPart[]; set: DbNewValue[] } | { kind: "insert"; set: DbNewValue[] } | { kind: "delete"; key: DbKeyPart[] };
+
+export interface DbCompletions {
+  defaultSchema: string;
+  tables: { schema: string; name: string; columns: string[] }[];
+}
+
+export interface PlanNode {
+  title: string;
+  detail?: string | null;
+  rowsEstimated?: number | null;
+  rowsActual?: number | null;
+  loops?: number | null;
+  cost?: number | null;
+  timeMs?: number | null;
+  /** This step's own part of the whole plan, 0 to 1. */
+  share?: number | null;
+  warning?: string | null;
+  extra: [string, string][];
+  children: PlanNode[];
+}
+
+export interface QueryPlan {
+  nodes: PlanNode[];
+  basis: "time" | "cost" | "none";
+  planningMs?: number | null;
+  executionMs?: number | null;
+  raw: string;
 }
 
 export interface QueryOutput {
@@ -432,6 +578,7 @@ export interface DbConnected {
 }
 
 export interface DbUrl {
+  engine?: DbEngine | null;
   host: string;
   port?: number | null;
   database: string;
@@ -459,6 +606,8 @@ export interface BackupSummary {
   secrets?: BackupCounts | null;
   vaultExists: boolean;
   vaultUnlocked: boolean;
+  /** "host: command" the new hosts would run on this computer. */
+  localCommands: string[];
 }
 
 export interface BackupRestored {

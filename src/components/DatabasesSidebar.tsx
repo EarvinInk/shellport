@@ -100,8 +100,8 @@ function DbRow({ d }: { d: DbProfile }) {
         <div className="truncate text-[11px] text-fg-subtle">
           {engine?.label ?? d.engine} · {d.username ? `${d.username}@` : ""}
           {d.host}
-          {d.port !== engine?.defaultPort ? `:${d.port}` : ""}
-          {d.database ? `/${d.database}` : ""}
+          {!engine?.file && d.port !== engine?.defaultPort ? `:${d.port}` : ""}
+          {d.database ? (engine?.file ? d.database : `/${d.database}`) : ""}
         </div>
       </div>
       {/* Overlay the actions so they never squeeze the name. */}

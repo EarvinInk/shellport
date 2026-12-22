@@ -121,6 +121,8 @@ pub struct Summary {
     pub secrets: Option<Counts>,
     pub vault_exists: bool,
     pub vault_unlocked: bool,
+    /// Programs the new hosts would run on this computer when connecting.
+    pub local_commands: Vec<String>,
 }
 
 pub fn summarize(state: &AppState, b: &Backup) -> Summary {
@@ -148,6 +150,16 @@ pub fn summarize(state: &AppState, b: &Backup) -> Summary {
         }),
         vault_exists: v.exists(),
         vault_unlocked: v.is_unlocked(),
+        local_commands: b
+            .hosts
+            .iter()
+            .filter(|h| !hosts.has(&h.id))
+            .flat_map(|h| {
+                h.local_commands()
+                    .into_iter()
+                    .map(|c| format!("{}: {c}", h.name))
+            })
+            .collect(),
     }
 }
 

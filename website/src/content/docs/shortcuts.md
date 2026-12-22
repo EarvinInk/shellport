@@ -16,6 +16,7 @@ order: 20
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Search in the terminal or logs |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save, in a remote file editor tab |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Run the SQL script or the selection, in a database tab |
+| <kbd>Alt</kbd>+<kbd>Z</kbd> | Wrap long lines in the SQL editor |
 | <kbd>Ctrl</kbd>+click in terminal output | Copy or open an address, URL or archive name |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> during `trz` / `tsz` / `rz` / `sz` | Stop the transfer |
 | Middle-click a tab | Close it |

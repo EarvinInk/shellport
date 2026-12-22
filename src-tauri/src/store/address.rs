@@ -65,10 +65,11 @@ pub fn clean_host(raw: &str) -> Result<Address> {
     Ok(out)
 }
 
-/// What a `postgres://` URL fills in on a database connection.
+/// What a connection URL fills in on a database connection.
 #[derive(Debug, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DbUrl {
+    pub engine: Option<crate::db::DbEngine>,
     pub host: String,
     pub port: Option<u16>,
     pub database: String,
@@ -100,18 +101,32 @@ fn pct_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Parse `postgres[ql]://user:pass@host:port/db?sslmode=…`.
+/// Parse `postgres[ql]://user:pass@host:port/db?sslmode=…`, the same with
+/// `mysql://` or `mariadb://`, or `sqlite:path`.
 pub fn parse_db_url(raw: &str) -> Result<DbUrl> {
+    use crate::db::DbEngine;
     let raw = raw.trim();
+    // sqlite:data.db, sqlite:///srv/data.db
+    if let Some(path) = raw.strip_prefix("sqlite:") {
+        let path = path.strip_prefix("//").unwrap_or(path);
+        let path = pct_decode(path.split('?').next().unwrap_or(""));
+        if path.is_empty() {
+            bail!("the URL has no file path");
+        }
+        return Ok(DbUrl {
+            engine: Some(DbEngine::Sqlite),
+            database: path,
+            ..Default::default()
+        });
+    }
     let Some((scheme, rest)) = raw.split_once("://") else {
         bail!("expected a URL like postgres://user@host:5432/database")
     };
-    if !matches!(
-        scheme.to_ascii_lowercase().as_str(),
-        "postgres" | "postgresql"
-    ) {
-        bail!("only postgres:// URLs are supported for now");
-    }
+    let engine = match scheme.to_ascii_lowercase().as_str() {
+        "postgres" | "postgresql" => DbEngine::Postgres,
+        "mysql" | "mariadb" => DbEngine::Mysql,
+        _ => bail!("only postgres://, mysql://, mariadb:// and sqlite: URLs are supported"),
+    };
     let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
     let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
     let (userinfo, hostport) = match authority.rsplit_once('@') {
@@ -119,6 +134,7 @@ pub fn parse_db_url(raw: &str) -> Result<DbUrl> {
         None => (None, authority),
     };
     let mut out = DbUrl {
+        engine: Some(engine),
         database: pct_decode(path),
         ..Default::default()
     };
@@ -137,13 +153,13 @@ pub fn parse_db_url(raw: &str) -> Result<DbUrl> {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
         let v = pct_decode(v);
         match k {
-            "sslmode" => {
+            "sslmode" | "ssl-mode" | "ssl_mode" => {
                 out.ssl_mode = Some(
-                    match v.as_str() {
-                        "disable" => "disable",
-                        "allow" | "prefer" => "prefer",
-                        "require" | "verify-ca" => "require",
-                        "verify-full" => "verify-full",
+                    match v.to_ascii_lowercase().replace('_', "-").as_str() {
+                        "disable" | "disabled" => "disable",
+                        "allow" | "prefer" | "preferred" => "prefer",
+                        "require" | "required" | "verify-ca" => "require",
+                        "verify-full" | "verify-identity" => "verify-full",
                         other => bail!("unknown sslmode \"{other}\""),
                     }
                     .to_string(),
@@ -208,12 +224,28 @@ mod tests {
             u.options.get("application_name").map(String::as_str),
             Some("me")
         );
+        use crate::db::DbEngine;
+        let u =
+            parse_db_url("mysql://app:pw@db.example.com/shop?ssl-mode=VERIFY_IDENTITY").unwrap();
+        assert_eq!(u.engine, Some(DbEngine::Mysql));
+        assert_eq!((u.port, u.ssl_mode.as_deref()), (None, Some("verify-full")));
+        for (raw, path) in [
+            ("sqlite:data/app.db", "data/app.db"),
+            ("sqlite:///srv/my%20app.db?mode=ro", "/srv/my app.db"),
+        ] {
+            let u = parse_db_url(raw).unwrap();
+            assert_eq!(
+                (u.engine, u.database.as_str()),
+                (Some(DbEngine::Sqlite), path)
+            );
+        }
+        assert!(parse_db_url("sqlite://").is_err());
+        assert!(parse_db_url("mongodb://h/db").is_err());
         let u = parse_db_url("postgres://localhost").unwrap();
         assert_eq!(
             (u.host.as_str(), u.port, u.username.as_str()),
             ("localhost", None, "")
         );
-        assert!(parse_db_url("mysql://x").is_err());
         assert!(parse_db_url("postgres://h/db?sslmode=bogus").is_err());
     }
 }

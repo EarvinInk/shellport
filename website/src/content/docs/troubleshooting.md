@@ -22,6 +22,10 @@ The server's identity no longer matches `~/.ssh/known_hosts`. Shellport blocks t
 
 The vault can't be recovered without it. Delete `~/.config/shellport/vault.bin` to start a new, empty vault. Your hosts and settings are kept.
 
+## Podman could not be reached
+
+Over SSH, Podman needs `AllowStreamLocalForwarding yes` (the default) in the server's `sshd_config`. If you expected containers that aren't listed, they probably belong to another user, such as root: Podman shows only those of the user you sign in as.
+
 ## Remote Docker shows nothing
 
 Make sure the SSH user can access Docker on that server (for example, is in the `docker` group) and that Docker is running there.

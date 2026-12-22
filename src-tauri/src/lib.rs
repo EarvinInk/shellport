@@ -1,5 +1,6 @@
 mod activity;
 mod backup;
+mod clipboard;
 mod commands;
 mod db;
 mod docker;
@@ -9,10 +10,14 @@ mod glob;
 mod known_hosts;
 mod local_edit;
 mod local_fs;
+mod localcmd;
+mod monitor;
 mod paths;
+mod podman;
 mod remote_edit;
 mod remote_ops;
 mod runner;
+mod secret_source;
 mod sftp;
 mod ssh;
 mod state;
@@ -20,6 +25,7 @@ mod store;
 mod sudo;
 mod term;
 mod transfers;
+mod tray;
 mod vault;
 
 use state::AppState;
@@ -32,6 +38,7 @@ fn spawn_auto_lock(app: tauri::AppHandle) {
         loop {
             tokio::time::sleep(Duration::from_secs(20)).await;
             let state = app.state::<AppState>();
+            secret_source::expire(&state);
             let minutes = state.settings.lock().auto_lock_minutes;
             if minutes == 0 {
                 continue;
@@ -48,6 +55,7 @@ fn spawn_auto_lock(app: tauri::AppHandle) {
                 }
             };
             if locked {
+                state.source_unlocks.lock().clear();
                 let _ = app.emit("vault-locked", ());
             }
         }
@@ -63,6 +71,7 @@ pub fn run() {
         .setup(|app| {
             spawn_auto_lock(app.handle().clone());
             local_edit::clean_leftovers();
+            tray::refresh(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -77,6 +86,15 @@ pub fn run() {
             commands::secret_save,
             commands::secret_delete,
             commands::secret_reveal,
+            commands::secret_copy,
+            commands::secret_source_test,
+            commands::key_setup,
+            commands::key_file_info,
+            commands::key_file_fix,
+            commands::algorithm_catalog,
+            commands::tunnels_list,
+            commands::tunnel_open,
+            commands::tunnel_stop,
             commands::secret_public_key,
             commands::secret_generate_key,
             commands::hosts_list,
@@ -143,6 +161,8 @@ pub fn run() {
             commands::transfer_cancel,
             commands::transfer_start_now,
             commands::transfer_clear,
+            commands::monitor_sample,
+            commands::host_commands,
             commands::docker_info,
             commands::docker_list,
             commands::docker_images,
@@ -178,6 +198,13 @@ pub fn run() {
             commands::db_disconnect,
             commands::db_children,
             commands::db_query,
+            commands::db_completions,
+            commands::db_definition,
+            commands::db_explain,
+            commands::db_table_info,
+            commands::db_edit_rows,
+            commands::db_pick_file,
+            commands::db_export,
             commands::db_cancel,
             commands::db_tx_state,
             commands::library_get,
