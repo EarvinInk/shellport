@@ -55,5 +55,8 @@ jobs:
       - name: Build UI (type-check + bundle)
         run: pnpm build
 
+      - name: Check the test hook stays out of builds
+        run: dev/check-no-test-hook.sh
+
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked

@@ -251,10 +251,11 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
     }
   };
 
+  /** The selected SQL, or all of it, from the editor itself: `sql` can lag behind by a render. */
+  const currentSql = () => editorRef.current?.selection() || (editorRef.current?.text() ?? sql);
   const run = async (text?: string, confirmed = false) => {
     if (!conn || running) return;
-    const selected = editorRef.current?.selection() ?? "";
-    const toRun = (text ?? (selected || sql)).trim();
+    const toRun = (text ?? currentSql()).trim();
     if (!toRun || !(await mayReplaceResults())) return;
     setRunning(true);
     setQueryErr(null);
@@ -303,7 +304,7 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
   /** Show how the server would run the query; `analyze` runs it to measure. */
   const explain = async (analyze: boolean) => {
     if (!conn || running) return;
-    const text = (editorRef.current?.selection() || sql).trim();
+    const text = currentSql().trim();
     if (!text) return;
     setRunning(true);
     setQueryErr(null);

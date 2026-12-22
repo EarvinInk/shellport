@@ -24,6 +24,8 @@ mod state;
 mod store;
 mod sudo;
 mod term;
+#[cfg(all(debug_assertions, unix))]
+mod test_hook;
 mod transfers;
 mod tray;
 mod vault;
@@ -72,6 +74,8 @@ pub fn run() {
             spawn_auto_lock(app.handle().clone());
             local_edit::clean_leftovers();
             tray::refresh(app.handle());
+            #[cfg(all(debug_assertions, unix))]
+            test_hook::start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

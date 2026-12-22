@@ -6,6 +6,8 @@ export interface EditorHandle {
   focus: () => void;
   /** The selected text ("" when nothing is selected). */
   selection: () => string;
+  /** What the editor holds right now; `onChange` state can be a render behind. */
+  text: () => string;
   /** Replace the selection (or insert at the cursor). */
   insert: (text: string) => void;
 }
