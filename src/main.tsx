@@ -5,6 +5,9 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
 
+// Lets tests drive the app (PL.6). Dropped from every build.
+if (import.meta.env.DEV) void import("./lib/testHook");
+
 // xterm measures the font when a terminal is created, so load the bundled
 // terminal font first (with a short cap in case loading stalls).
 const fontsReady = Promise.race([

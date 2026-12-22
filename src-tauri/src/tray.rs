@@ -37,13 +37,20 @@ fn label(host: &str, f: &PortForward) -> String {
     }
 }
 
-/// Bring the tray in line with the saved and running forwards.
+/// Bring the tray in line with the saved and running forwards, soon.
+///
+/// Never from inside the caller: on the main thread `run_on_main_thread` runs
+/// its closure at once, and `rebuild` would wait forever for a lock that the
+/// caller (such as `host_save`) still holds.
 pub fn refresh(app: &AppHandle) {
-    let a = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        if let Err(e) = rebuild(&a) {
-            log::warn!("tray: {e}");
-        }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Err(e) = rebuild(&a) {
+                log::warn!("tray: {e}");
+            }
+        });
     });
 }
 

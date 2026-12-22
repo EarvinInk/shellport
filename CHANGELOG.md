@@ -32,6 +32,9 @@ All notable changes to Shellport are listed here. Versions follow [semantic vers
 - Copied vault secrets go straight to the clipboard without passing through the window, and are cleared after 30 seconds only if they are still there.
 - Hosts files (JSON or CSV) never carry commands to run, password manager entries, or agent and X11 forwarding. Restoring a backup lists the programs its hosts would run on this computer.
 
+### Fixed
+- *Run* and *Explain* right after typing could use the SQL from just before the last change. They now always use what the editor shows.
+
 ### Security
 - Channels opened by a server towards this computer are refused unless you turned on the matching feature for that host.
 

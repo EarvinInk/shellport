@@ -418,8 +418,11 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
       }
     });
     ro.observe(host.current!);
+    // For the test hook (PL.6); dropped from every build.
+    if (import.meta.env.DEV && tabId) (window.__shellportTerminals ??= new Map()).set(tabId, t);
     return () => {
       ro.disconnect();
+      if (import.meta.env.DEV && tabId && window.__shellportTerminals?.get(tabId) === t) window.__shellportTerminals.delete(tabId);
       t.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

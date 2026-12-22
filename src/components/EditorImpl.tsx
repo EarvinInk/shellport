@@ -206,6 +206,7 @@ export default function EditorImpl({ value, onChange, language, fileName, readOn
       const s = v.state.selection.main;
       return s.empty ? "" : v.state.sliceDoc(s.from, s.to);
     },
+    text: () => view.current?.state.doc.toString() ?? "",
     insert: (text: string) => {
       const v = view.current;
       if (!v) return;

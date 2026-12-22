@@ -108,6 +108,9 @@ jobs:
 
             <!-- Edit this draft before publishing. -->
 
+      - name: Check the test hook isn't in the release
+        run: dev/check-no-test-hook.sh src-tauri/target/release/shellport
+
       - name: Attach checksums and license notices
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
