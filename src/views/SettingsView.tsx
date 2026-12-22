@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BackupSection } from "../components/BackupSection";
+import { DiagnosticsDialog } from "../components/Privacy";
 import { THEMES } from "../components/TerminalView";
 import { Button, Checkbox, Field, Input, Select } from "../components/ui";
 import type { Settings } from "../lib/types";
@@ -8,6 +9,7 @@ import { useApp } from "../store";
 export function SettingsView() {
   const { settings, saveSettings } = useApp();
   const [s, setS] = useState<Settings | null>(settings);
+  const [report, setReport] = useState(false);
   useEffect(() => setS(settings), [settings]);
   if (!s) return null;
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS({ ...s, [k]: v });
@@ -84,6 +86,17 @@ export function SettingsView() {
           <Field label="Auto-lock vault after (minutes, 0 = never)">
             <Input type="number" min={0} value={s.autoLockMinutes} onChange={(e) => set("autoLockMinutes", Math.max(0, Number(e.target.value) || 0))} />
           </Field>
+          <Checkbox label="Also lock it when the screen locks or the computer sleeps" checked={s.lockWithScreen} onChange={(v) => set("lockWithScreen", v)} />
+          <Field label="When a program in a terminal wants to set the clipboard" hint="tmux, Neovim and others can do this (OSC 52), and so can any server. Reading your clipboard is never possible.">
+            <Select value={s.serverClipboard} onChange={(e) => set("serverClipboard", e.target.value as Settings["serverClipboard"])}>
+              <option value="off">Ignore it</option>
+              <option value="ask">Show the text and ask</option>
+            </Select>
+          </Field>
+          <div className="flex flex-col gap-1">
+            <Checkbox label="Streamer mode" checked={s.streamerMode} onChange={(v) => set("streamerMode", v)} />
+            <span className="pl-6 text-xs text-fg-subtle">Covers addresses, host names and user names on screen, for screen sharing and recordings. Names you gave your hosts, system dialogs and pictures aren't covered.</span>
+          </div>
         </section>
         <section className="space-y-3">
           <h2 className="text-sm font-semibold">Docker</h2>
@@ -97,6 +110,12 @@ export function SettingsView() {
         <div className="border-t border-border pt-8">
           <BackupSection />
         </div>
+        <section className="space-y-3 border-t border-border pt-8">
+          <h2 className="text-sm font-semibold">Diagnostics</h2>
+          <p className="text-xs text-fg-subtle">A report about your system and recent messages for a bug report, with addresses and names replaced.</p>
+          <Button onClick={() => setReport(true)}>Create report…</Button>
+          {report && <DiagnosticsDialog onClose={() => setReport(false)} />}
+        </section>
       </div>
     </div>
   );

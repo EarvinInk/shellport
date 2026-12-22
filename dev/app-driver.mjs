@@ -117,7 +117,7 @@ export async function launch({ files = {}, env = {}, built = false } = {}) {
     return r.result;
   };
   const h = {
-    dir, home, cfg, js, stop,
+    dir, home, cfg, js, stop, pid: app.pid,
     log: () => log,
     screen: (tab) => js("return hook.screen(args.tab)", { tab }),
     input: (text, tab) => js("hook.input(args.text, args.tab)", { text, tab }),
@@ -156,9 +156,35 @@ export async function launch({ files = {}, env = {}, built = false } = {}) {
           el.dispatchEvent(new Event("input", { bubbles: true }));
           return true`, { selector, value })),
   };
+  /** Answer question dialogs with this from now on, instead of showing them; `asked()` lists what they said. */
+  h.answer = (button) =>
+    js(`window.__asked ??= [];
+        window.__fetch ??= window.fetch;
+        window.fetch = (url, init) => {
+          if (!String(url).includes("plugin%3Adialog%7Cmessage")) return window.__fetch(url, init);
+          window.__asked.push(JSON.parse(typeof init.body === "string" ? init.body : new TextDecoder().decode(init.body)));
+          return Promise.resolve(new Response(JSON.stringify(args.button), { headers: { "Tauri-Response": "ok", "Content-Type": "application/json" } }));
+        }`, { button });
+  h.asked = () => js("return (window.__asked ?? []).splice(0)");
   await until("the window to load", () => js("return hook.store.getState().settings !== null", {}, 1000), 40000).catch(async (e) => {
     await stop();
     throw new Error(`${e.message}\n${log}`);
   });
   return h;
+}
+
+/** Run named checks one after another; returns how many failed. */
+export async function runChecks(checks) {
+  let failed = 0;
+  for (const [name, fn] of checks) {
+    const t = Date.now();
+    try {
+      await fn();
+      console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`);
+    } catch (e) {
+      failed++;
+      console.log(`FAIL  ${name}: ${e.message}`);
+    }
+  }
+  return failed;
 }

@@ -264,6 +264,20 @@ export interface EndpointInfo {
 
 export type DockerAction = "start" | "stop" | "restart" | "pause" | "unpause" | "kill" | "remove";
 
+/** For diagnostic reports and streamer mode; holds private names. */
+export interface SystemInfo {
+  version: string;
+  os: string;
+  kernel: string;
+  desktop: string;
+  display: string;
+  webkit: string;
+  package: string;
+  user: string;
+  hostname: string;
+  log: string[];
+}
+
 export interface Settings {
   theme: string;
   fontFamily: string;
@@ -283,6 +297,12 @@ export interface Settings {
   externalEditor: string;
   /** Tray icon to start and stop saved port forwards. */
   trayIcon: boolean;
+  /** Programs in a terminal that want to set the clipboard (OSC 52). */
+  serverClipboard: "off" | "ask";
+  /** Lock the vault when the screen locks or the computer sleeps. */
+  lockWithScreen: boolean;
+  /** Cover addresses, host names and user names on screen. */
+  streamerMode: boolean;
 }
 
 // ---------- commands, workspaces, activity ----------

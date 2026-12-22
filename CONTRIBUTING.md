@@ -63,6 +63,7 @@ CI runs these on every pull request, so run them locally first:
 ```bash
 cargo fmt --manifest-path src-tauri/Cargo.toml --check          # Rust formatting
 pnpm build                                                    # type-check and bundle the UI
+node --test dev/*.test.mjs                                    # UI unit tests
 cargo test --manifest-path src-tauri/Cargo.toml --lib --locked  # Rust unit tests
 ```
 
@@ -70,7 +71,9 @@ If you changed how Shellport connects, also run `dev/live-test.sh`. It tests tun
 
 If you changed the UI, run `node dev/app-test.mjs`. It starts the development app with a temporary profile and clicks through terminals, tunnels, the monitor and databases against throwaway Docker containers. The window opens on your screen; your own hosts, vault and keyring aren't used. Port 1420 must be free, so stop `pnpm tauri dev` first.
 
-It works through a test hook that exists only in development builds, and only when `SHELLPORT_TEST_SOCKET` is set: [`test_hook.rs`](src-tauri/src/test_hook.rs) runs scripts from the test in the window, and [`testHook.ts`](src/lib/testHook.ts) lets them read a terminal's grid and type into it. To write your own test, start from `launch()` in [`dev/app-driver.mjs`](dev/app-driver.mjs). CI and releases run `dev/check-no-test-hook.sh` to make sure the hook stays out of builds.
+If you touched terminal output, pasting, the vault or streamer mode, also run `node dev/app-security-test.mjs`. It feeds the app hostile output and pastes, and needs no Docker.
+
+They work through a test hook that exists only in development builds, and only when `SHELLPORT_TEST_SOCKET` is set: [`test_hook.rs`](src-tauri/src/test_hook.rs) runs scripts from the test in the window, and [`testHook.ts`](src/lib/testHook.ts) lets them read a terminal's grid and type into it. To write your own test, start from `launch()` in [`dev/app-driver.mjs`](dev/app-driver.mjs). CI and releases run `dev/check-no-test-hook.sh` to make sure the hook stays out of builds.
 
 If the formatting check fails, run `cargo fmt --manifest-path src-tauri/Cargo.toml` to fix it.
 

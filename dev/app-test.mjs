@@ -8,7 +8,7 @@ import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from "node
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { build, launch, sleep, until } from "./app-driver.mjs";
+import { build, launch, runChecks, until } from "./app-driver.mjs";
 
 const dev = import.meta.dirname;
 const docker = (...a) => execFileSync("docker", ["--context", process.env.DOCKER_CONTEXT_NAME ?? "default", ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -167,6 +167,16 @@ check("SQL autocomplete (M6.1) offers the table's columns", async () => {
   await until("the completion list", () => app.js("return [...document.querySelectorAll('.cm-tooltip-autocomplete li')].some((l) => l.innerText.includes('people'))"));
   await app.js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }))");
 });
+check("fast typing in the editor loses nothing", async () => {
+  await sql("");
+  // One key at a time, each in its own event, with the app busy redrawing.
+  const got = await app.js(`const want = "SELECT id, name FROM city WHERE people > 1000 AND name <> 'x' ".repeat(6);
+    for (const c of want) { document.execCommand("insertText", false, c); await new Promise((r) => setTimeout(r, Math.random() * 3)); }
+    await new Promise((r) => setTimeout(r, 300));
+    const el = [...document.querySelectorAll(".cm-content")].find((e) => hook.visible(e));
+    return [el.innerText.replace(/\\s+$/, "").length, want.trimEnd().length]`);
+  equal(got[0], got[1]);
+});
 check("edit a row (M6.5): reviewed, saved, really in the database", async () => {
   await runSql("SELECT id, name, people FROM city ORDER BY id DESC");
   await waitGrid([["3", "Tromso", "78000"], ["2", "Bergen", "290000"], ["1", "Oslo", "700000"]]);
@@ -203,16 +213,7 @@ try {
   // The build and the servers don't need each other.
   const [files] = await Promise.all([fixtures(), build()]);
   app = await launch({ files, built: true, env: { PS1: "$ " } });
-  for (const [name, fn] of checks) {
-    const t = Date.now();
-    try {
-      await fn();
-      console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`);
-    } catch (e) {
-      failed++;
-      console.log(`FAIL  ${name}: ${e.message}`);
-    }
-  }
+  failed = await runChecks(checks);
   if (process.argv.includes("--keep")) await new Promise(() => {});
 } finally {
   await cleanup();

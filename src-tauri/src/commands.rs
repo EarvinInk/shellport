@@ -1821,6 +1821,52 @@ pub fn settings_get(state: State<'_, AppState>) -> Settings {
     state.settings.lock().clone()
 }
 
+/// For diagnostic reports and streamer mode. Holds private names: the window
+/// redacts it before showing or saving anything.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemInfo {
+    version: String,
+    os: String,
+    kernel: String,
+    desktop: String,
+    display: String,
+    webkit: String,
+    package: &'static str,
+    user: String,
+    hostname: String,
+    log: Vec<String>,
+}
+
+#[tauri::command]
+pub fn system_info(app: AppHandle) -> SystemInfo {
+    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+    let env = |k: &str| std::env::var(k).unwrap_or_default();
+    SystemInfo {
+        version: app.package_info().version.to_string(),
+        os: read("/etc/os-release")
+            .lines()
+            .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+            .unwrap_or("unknown")
+            .trim_matches('"')
+            .into(),
+        kernel: read("/proc/sys/kernel/osrelease").trim().into(),
+        desktop: env("XDG_CURRENT_DESKTOP"),
+        display: env("XDG_SESSION_TYPE"),
+        webkit: tauri::webview_version().unwrap_or_default(),
+        package: if std::env::var_os("APPIMAGE").is_some() {
+            "AppImage"
+        } else if cfg!(debug_assertions) {
+            "development"
+        } else {
+            "installed"
+        },
+        user: env("USER"),
+        hostname: read("/proc/sys/kernel/hostname").trim().into(),
+        log: crate::logbook::lines(),
+    }
+}
+
 #[tauri::command]
 pub fn settings_save(
     app: AppHandle,

@@ -25,6 +25,34 @@ When a host or database takes its password from a password manager, Shellport st
 
 A secret copied from the vault goes straight to the clipboard and is cleared after 30 seconds, unless you copied something else since. Clipboard history tools may keep their own copy.
 
+## Locking the vault
+
+The vault locks after the time you set without use, **including time asleep**, and when the screen locks or the computer goes to sleep. Turn the screen part off under **Settings** if you prefer. Connections that are already open keep working.
+
+While Shellport runs, other programs of your user can't read its memory, and it is left out of crash dumps. Programs running as root still can.
+
+## Pasting
+
+Text copied from a web page can contain characters you don't see. Shellport removes control characters from everything you paste, so it can't end the shell's paste protection and run by itself. It asks first, showing the text, when you paste several lines (see the setting) or when it contains invisible characters.
+
+## Terminal output
+
+What a server prints is treated as untrusted:
+
+- Oversized control sequences are cut off, so output can't freeze the app.
+- Programs can never read your clipboard. Setting it (OSC 52, used by tmux and Neovim) is ignored, or asks each time if you choose so under **Settings**.
+- Links ask first and name the site they really go to.
+
+## Streamer mode
+
+Turn it on under **Settings** or from the palette before you share your screen. It covers IP and MAC addresses, `user@host` pairs, and the host and user names you saved, in lists, terminals, editors, form fields and tooltips.
+
+It doesn't cover the names you gave your hosts, system dialogs, names it doesn't know, or an address split over two terminal lines. Look over your screen before you go live.
+
+## Diagnostic reports
+
+**Settings → Create report** collects your system, settings and recent messages for a bug report, with addresses and names replaced by stand-ins such as `<host-1>`. You read it first; nothing is sent. File names and error texts from servers can still say more than you want.
+
 ## Host keys
 
 Host keys are verified against `~/.ssh/known_hosts` (hashed names, wildcards and `@revoked` entries included). New servers show their fingerprint before anything is sent. On a **changed key** Shellport sends no password or key unless you explicitly replace the saved key.

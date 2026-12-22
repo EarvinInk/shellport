@@ -30,6 +30,12 @@ pub struct Settings {
     pub external_editor: String,
     /// Tray icon to start and stop saved port forwards (when there are any).
     pub tray_icon: bool,
+    /// Programs in a terminal that want to set the clipboard (OSC 52): "off" or "ask".
+    pub server_clipboard: String,
+    /// Lock the vault when the screen locks or the computer sleeps.
+    pub lock_with_screen: bool,
+    /// Cover addresses, host names and user names on screen.
+    pub streamer_mode: bool,
 }
 
 impl Default for Settings {
@@ -51,6 +57,9 @@ impl Default for Settings {
             background_notices: true,
             external_editor: String::new(),
             tray_icon: true,
+            server_clipboard: "off".into(),
+            lock_with_screen: true,
+            streamer_mode: false,
         }
     }
 }

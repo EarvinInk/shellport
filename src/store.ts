@@ -116,6 +116,9 @@ interface AppStore {
 }
 
 let toastSeq = 1;
+/** Errors shown lately, for a diagnostic report. In memory only. */
+const errorLog: string[] = [];
+export const recentErrors = (): string[] => errorLog;
 
 function bump(m: Record<string, number>, id: string, delta: number): Record<string, number> {
   const n = Math.max(0, (m[id] ?? 0) + delta);
@@ -400,6 +403,8 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   error: (e) => {
     const msg = errMsg(e);
+    errorLog.push(`${new Date().toTimeString().slice(0, 8)} UI: ${msg.replace(/\s+/g, " ").slice(0, 500)}`);
+    if (errorLog.length > 50) errorLog.shift();
     get().toast(msg, "error");
     if (/unlock the vault/i.test(msg)) set({ unlockPrompt: true });
   },

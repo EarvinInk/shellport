@@ -1,6 +1,7 @@
 import { ask } from "@tauri-apps/plugin-dialog";
 import { Fragment, type ReactNode } from "react";
 import { api } from "../lib/ipc";
+import { linkQuestion } from "../lib/termGuard";
 
 /**
  * A small Markdown renderer for notes: headings, paragraphs, lists, quotes,
@@ -80,14 +81,8 @@ export function Markdown({ text, codeActions }: { text: string; codeActions?: (c
 }
 
 async function openLink(url: string) {
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    return;
-  }
-  if (u.protocol !== "http:" && u.protocol !== "https:") return;
-  if (await ask(`Open this link in your browser?\n\n${u.href}`, { title: "Open link", okLabel: "Open" })) api.openUrl(u.href).catch(() => {});
+  const q = linkQuestion(url);
+  if (q && (await ask(q.text, { title: "Open link", okLabel: "Open" }))) api.openUrl(q.url).catch(() => {});
 }
 
 /** Inline code, bold, italics and links. */

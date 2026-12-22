@@ -219,6 +219,9 @@ It should print `OK` next to the file you downloaded.
 - **Host keys** are verified against `~/.ssh/known_hosts` (hashed names, wildcards and `@revoked` entries included). On a changed key Shellport sends no password or key unless you explicitly replace the saved key.
 - **Downloads** never write outside the folder you choose and never follow symlinks, even if a server sends hostile file names.
 - **Links** in terminal output open in your browser only after you confirm, and only `http(s)` links.
+- **Pasting** strips control characters, so copied text can't run by itself, and asks before several lines or invisible characters. **Terminal output** can't freeze the app, read your clipboard, or write to it without asking.
+- **The vault locks** after inactivity, when the screen locks and when the computer sleeps. Other programs can't read Shellport's memory.
+- **Streamer mode** covers addresses, host names and user names on screen. **Diagnostic reports** replace them, and are only saved where you choose.
 - Your data lives in `~/.config/shellport/`, readable only by you (folder mode 0700, files 0600): hosts (`hosts.json`), database connections (`databases.json`), saved commands and workspaces (`library.json`), settings, open tabs (`session.json`), Activity history (`activity.json`) and the vault (`vault.bin`), plus opt-in terminal logs in `logs/`.
 
 Found a security issue? Please report it privately via [GitHub security advisories](https://github.com/EarvinInk/shellport/security/advisories/new) rather than a public issue.
@@ -247,6 +250,11 @@ Databases:
 - A SQLite file on a server opens as a read-only copy, up to 1 GB, and doesn't follow later changes until you reconnect.
 - *Explain and measure* works for queries that only read, on PostgreSQL, MariaDB and MySQL 8.0.18 or later. SQLite plans have no costs.
 - The `DELIMITER` command of the MySQL client isn't understood.
+
+Streamer mode:
+
+- It covers addresses, `user@host` pairs, and the host and user names you saved. It doesn't know other names, such as a server's name in a prompt that isn't one you saved, and an address split over two terminal lines stays visible.
+- The names you gave your hosts, system dialogs (such as the paste and link questions) and the tray menu's host names aren't covered.
 
 Files and transfers:
 
