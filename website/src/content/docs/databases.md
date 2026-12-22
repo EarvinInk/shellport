@@ -11,7 +11,7 @@ Shellport has a built-in database client. PostgreSQL is supported today; more en
 
 1. Click the **cylinder** icon on the left rail, then **+**.
 2. Enter the **host**, **port**, **database** and **username**.
-3. Pick a **stored password** from the vault, or type a new one. It is saved to the vault, never to the profile file.
+3. Pick a **stored password** from the vault, or type a new one. It is saved to the vault, never to the profile file. Or tick **Get the password from a password manager** to read it from the system keyring, `pass`, KeePassXC, Bitwarden or 1Password each time.
 4. Optional: under **SSH tunnel**, choose one of your saved hosts. The host and port you entered are then resolved *from that server*, so a database listening on the server's `127.0.0.1:5432` is reachable without exposing it.
 5. Click **Test connection**, then **Save**.
 

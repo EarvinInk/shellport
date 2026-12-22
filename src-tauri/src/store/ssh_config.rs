@@ -1,8 +1,8 @@
 //! Minimal OpenSSH client config parser for importing hosts.
-//! Supports Host, HostName, User, Port, IdentityFile, ProxyJump, Include and
+//! Supports Host, HostName, User, Port, IdentityFile, ProxyJump, ProxyCommand, Include and
 //! `Host *` defaults. Wildcard host patterns are not imported as hosts.
 
-use super::hosts::{AuthMethod, Host};
+use super::hosts::{AuthMethod, Host, Proxy};
 use crate::paths::{expand_tilde, home_dir};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -17,6 +17,8 @@ pub struct SshConfigEntry {
     pub port: Option<u16>,
     pub identity_file: Option<String>,
     pub proxy_jump: Option<String>,
+    /// Ignored when there is a ProxyJump.
+    pub proxy_command: Option<String>,
 }
 
 #[derive(Default)]
@@ -51,14 +53,15 @@ fn read_blocks(path: &Path, out: &mut Vec<Block>, depth: u8, files: &mut usize) 
             continue;
         }
         let (key, val) = match line.split_once(|c: char| c.is_whitespace() || c == '=') {
-            Some((k, v)) => (
-                k.trim().to_lowercase(),
-                v.trim()
-                    .trim_start_matches('=')
-                    .trim()
-                    .trim_matches('"')
-                    .to_string(),
-            ),
+            Some((k, v)) => (k.trim().to_lowercase(), {
+                let v = v.trim().trim_start_matches('=').trim();
+                // A command's quotes are part of it.
+                if k.trim().eq_ignore_ascii_case("proxycommand") {
+                    v.to_string()
+                } else {
+                    v.trim_matches('"').to_string()
+                }
+            }),
             None => continue,
         };
         match key.as_str() {
@@ -164,6 +167,14 @@ pub fn parse_file(path: &Path) -> Vec<SshConfigEntry> {
                     .get("proxyjump")
                     .filter(|p| p.to_lowercase() != "none")
                     .cloned(),
+                proxy_command: opts
+                    .get("proxycommand")
+                    .filter(|p| p.to_lowercase() != "none" && !p.is_empty())
+                    .filter(|_| {
+                        opts.get("proxyjump")
+                            .is_none_or(|j| j.to_lowercase() == "none")
+                    })
+                    .cloned(),
                 alias,
             }
         })
@@ -189,17 +200,19 @@ pub fn refresh_linked(hosts: &[Host], entries: &[SshConfigEntry]) -> Vec<Host> {
         }
         n.port = e.port.unwrap_or(22);
         if matches!(n.auth, AuthMethod::KeyFile { .. } | AuthMethod::Agent) {
-            let pass = match &n.auth {
+            let (pass, source) = match &n.auth {
                 AuthMethod::KeyFile {
                     passphrase_secret_id,
+                    passphrase_source,
                     ..
-                } => passphrase_secret_id.clone(),
-                _ => None,
+                } => (passphrase_secret_id.clone(), passphrase_source.clone()),
+                _ => (None, None),
             };
             n.auth = match &e.identity_file {
                 Some(f) => AuthMethod::KeyFile {
                     path: f.clone(),
                     passphrase_secret_id: pass,
+                    passphrase_source: source,
                 },
                 None => AuthMethod::Agent,
             };
@@ -219,7 +232,15 @@ pub fn refresh_linked(hosts: &[Host], entries: &[SshConfigEntry]) -> Vec<Host> {
             }
             None => None,
         };
+        // A SOCKS5 proxy can't be written in the file, so it is kept unless the
+        // file has a route of its own.
+        n.proxy = match (&e.proxy_command, &e.proxy_jump) {
+            (Some(c), _) => Some(Proxy::Command { command: c.clone() }),
+            (None, Some(_)) => None,
+            (None, None) => n.proxy.filter(|p| matches!(p, Proxy::Socks5 { .. })),
+        };
         if n.hostname != h.hostname
+            || n.proxy != h.proxy
             || n.username != h.username
             || n.port != h.port
             || n.auth != h.auth
@@ -254,6 +275,10 @@ pub fn managed_for(host: &Host, jump_alias: Option<&str>) -> super::ssh_config_e
             // The jump host isn't in the file: leave the line as it is.
             (Some(_), None) => None,
         },
+        proxy_command: Some(match &host.proxy {
+            Some(Proxy::Command { command }) => command.clone(),
+            _ => String::new(),
+        }),
     }
 }
 
@@ -301,7 +326,6 @@ pub fn to_hosts(entries: &[SshConfigEntry]) -> Vec<Host> {
         .iter()
         .map(|e| Host {
             id: uuid::Uuid::new_v4().to_string(),
-            name: e.alias.clone(),
             group: "ssh config".into(),
             hostname: e.hostname.clone().unwrap_or_else(|| e.alias.clone()),
             port: e.port.unwrap_or(22),
@@ -310,24 +334,16 @@ pub fn to_hosts(entries: &[SshConfigEntry]) -> Vec<Host> {
                 Some(f) => AuthMethod::KeyFile {
                     path: f.clone(),
                     passphrase_secret_id: None,
+                    passphrase_source: None,
                 },
                 None => AuthMethod::Agent,
             },
-            jump_host_id: None,
-            docker_socket: None,
-            tags: vec![],
-            color: None,
-            forwards: vec![],
-            keepalive_secs: None,
-            startup_command: None,
-            on_disconnect: Default::default(),
-            tmux_session: false,
-            production: false,
-            notes: None,
+            proxy: e
+                .proxy_command
+                .clone()
+                .map(|command| Proxy::Command { command }),
             ssh_config_alias: Some(e.alias.clone()),
-            log_terminal: false,
-            favorite_paths: Vec::new(),
-            zmodem: false,
+            ..Host::blank(e.alias.clone())
         })
         .collect();
     // Resolve ProxyJump (first hop only; `user@host:port` forms match by alias).
@@ -458,5 +474,34 @@ mod tests {
         };
         assert!(block_matches(&b, "web"));
         assert!(!block_matches(&b, "secret"));
+    }
+
+    #[test]
+    fn proxy_command_is_read_and_written_as_it_stands() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("config");
+        let cmd = "ssh -W \"%h:%p\" gate";
+        std::fs::write(
+            &p,
+            format!("Host a\n  ProxyCommand {cmd}\nHost b\n  ProxyJump a\nHost *\n  ProxyCommand none\n"),
+        )
+        .unwrap();
+        let e = parse_file(&p);
+        assert_eq!(e[0].proxy_command.as_deref(), Some(cmd));
+        assert_eq!(e[1].proxy_command, None);
+        let mut h = to_hosts(&e).remove(0);
+        assert_eq!(h.local_commands(), [cmd]);
+        h.proxy = Some(Proxy::Command {
+            command: "nc -x \"proxy:1080\" %h %p".into(),
+        });
+        write_linked(&p, &h, None).unwrap();
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert!(
+            text.contains("  ProxyCommand nc -x \"proxy:1080\" %h %p\n"),
+            "{text}"
+        );
+        h.proxy = None;
+        write_linked(&p, &h, None).unwrap();
+        assert_eq!(parse_file(&p)[0].proxy_command, None);
     }
 }

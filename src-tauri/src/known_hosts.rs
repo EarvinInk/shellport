@@ -7,7 +7,7 @@
 
 use crate::glob::glob_match;
 use hmac::{Hmac, KeyInit, Mac};
-use russh::keys::PublicKey;
+use russh::keys::{Certificate, HashAlg, PublicKey};
 use std::path::Path;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -119,6 +119,82 @@ pub fn check_text(name: &str, key: &PublicKey, text: &str) -> Verdict {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum CertVerdict {
+    Trusted,
+    /// The certificate's key or its authority is marked `@revoked`.
+    Revoked {
+        line: usize,
+    },
+    /// Not proof of anything; judge the plain key instead.
+    NotTrusted(&'static str),
+}
+
+/// Keys on lines with `marker` whose hosts match one of `names`.
+fn marked<'a>(
+    text: &'a str,
+    marker: &'a str,
+    names: &'a [&'a str],
+) -> impl Iterator<Item = (usize, PublicKey)> + 'a {
+    text.lines().enumerate().filter_map(move |(i, l)| {
+        let mut w = l.split_whitespace();
+        (w.next()? == marker).then_some(())?;
+        let hosts = w.next()?;
+        names.iter().any(|n| hosts_match(hosts, n)).then_some(())?;
+        let k = russh::keys::parse_public_key_base64(w.nth(1)?).ok()?;
+        Some((i + 1, k))
+    })
+}
+
+/// Is a certificate authority trusted for this host?
+pub fn has_authority(host: &str, port: u16, path: &Path) -> bool {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let full = host_port(host, port);
+    let found = marked(&text, "@cert-authority", &[&full, host])
+        .next()
+        .is_some();
+    found
+}
+
+pub fn check_cert(host: &str, port: u16, cert: &Certificate, path: &Path) -> CertVerdict {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let now = std::time::SystemTime::UNIX_EPOCH
+        .elapsed()
+        .map_or(0, |d| d.as_secs());
+    check_cert_text(host, port, cert, &text, now)
+}
+
+fn check_cert_text(host: &str, port: u16, cert: &Certificate, text: &str, now: u64) -> CertVerdict {
+    let full = host_port(host, port);
+    let names = [full.as_str(), host];
+    for (line, k) in marked(text, "@revoked", &names) {
+        if k.key_data() == cert.public_key() || k.key_data() == cert.signature_key() {
+            return CertVerdict::Revoked { line };
+        }
+    }
+    let cas: Vec<_> = marked(text, "@cert-authority", &names)
+        .map(|(_, k)| k.fingerprint(HashAlg::Sha256))
+        .collect();
+    let host = host.to_ascii_lowercase();
+    if !cert.cert_type().is_host() {
+        CertVerdict::NotTrusted("it is not a host certificate")
+    } else if !cas.contains(&cert.signature_key().fingerprint(HashAlg::Sha256)) {
+        CertVerdict::NotTrusted("its authority isn't trusted for this host")
+    } else if cert.validate_at(now, &cas).is_err() {
+        CertVerdict::NotTrusted("it has expired, isn't valid yet, or its signature is wrong")
+    } else if !cert
+        .valid_principals()
+        .iter()
+        .any(|p| glob_match(&p.to_ascii_lowercase(), &host))
+    {
+        CertVerdict::NotTrusted("it was issued for another host name")
+    } else if !cert.critical_options().is_empty() {
+        CertVerdict::NotTrusted("it has conditions Shellport doesn't know")
+    } else {
+        CertVerdict::Trusted
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,6 +205,58 @@ mod tests {
 
     fn k(b: &str) -> PublicKey {
         russh::keys::parse_public_key_base64(b).unwrap()
+    }
+
+    #[test]
+    fn host_certificates() {
+        use crate::ssh::keysetup::generate;
+        use russh::keys::ssh_key::certificate::{Builder, CertType};
+        let (ca, host) = (generate("ca").unwrap(), generate("h").unwrap());
+        let cert = |kind, name: &str| {
+            let mut b = Builder::new([1u8; 16], host.public_key(), 1000, 2000).unwrap();
+            b.cert_type(kind).unwrap();
+            b.valid_principal(name).unwrap();
+            b.sign(&ca).unwrap()
+        };
+        let good = cert(CertType::Host, "*.corp");
+        let blob = |k: &russh::keys::PrivateKey| {
+            let s = k.public_key().to_openssh().unwrap();
+            s.split(' ').nth(1).unwrap().to_string()
+        };
+        let kh = format!("@cert-authority *.corp ssh-ed25519 {}\n", blob(&ca));
+        let v = |c: &Certificate, name: &str, text: &str, now| {
+            check_cert_text(name, 2222, c, text, now)
+        };
+        assert_eq!(v(&good, "a.corp", &kh, 1500), CertVerdict::Trusted);
+        assert!(matches!(
+            v(&good, "a.corp", &kh, 2000),
+            CertVerdict::NotTrusted(_)
+        ));
+        assert!(matches!(
+            v(&good, "a.other", &kh, 1500),
+            CertVerdict::NotTrusted(_)
+        ));
+        assert!(matches!(
+            v(&good, "a.corp", "", 1500),
+            CertVerdict::NotTrusted(_)
+        ));
+        // A user certificate, or one for another name, proves nothing.
+        for c in [
+            cert(CertType::User, "*.corp"),
+            cert(CertType::Host, "b.corp"),
+        ] {
+            assert!(matches!(
+                v(&c, "a.corp", &kh, 1500),
+                CertVerdict::NotTrusted(_)
+            ));
+        }
+        for k in [&ca, &host] {
+            let r = format!("{kh}@revoked * ssh-ed25519 {}\n", blob(k));
+            assert_eq!(
+                v(&good, "a.corp", &r, 1500),
+                CertVerdict::Revoked { line: 2 }
+            );
+        }
     }
 
     #[test]

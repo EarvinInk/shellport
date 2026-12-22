@@ -66,6 +66,8 @@ pnpm build                                                    # type-check and b
 cargo test --manifest-path src-tauri/Cargo.toml --lib --locked  # Rust unit tests
 ```
 
+If you changed how Shellport connects, also run `dev/live-test.sh`. It tests tunnels, routes, certificates and logins against a real OpenSSH server in a throwaway Docker container (CI doesn't run it).
+
 If the formatting check fails, run `cargo fmt --manifest-path src-tauri/Cargo.toml` to fix it.
 
 If you changed the website (it needs Node.js 22.23 or newer):

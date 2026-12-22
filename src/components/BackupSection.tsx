@@ -193,6 +193,18 @@ export function BackupSection() {
                 )}
               </div>
             )}
+            {summary.localCommands.length > 0 && (
+              <div className="rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
+                New hosts in this backup run these programs on this computer when they connect. Restore it only if you know them:
+                <ul className="mt-1 max-h-32 overflow-y-auto font-mono text-[11px]">
+                  {summary.localCommands.map((c, i) => (
+                    <li key={i} className="break-all">
+                      {c}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <Checkbox label="Also replace my settings with the backup's" checked={replaceSettings} onChange={setReplaceSettings} />
             <Button variant="primary" onClick={restore} disabled={busy || !!secretsBlocked}>
               {busy ? "Restoring…" : "Restore"}

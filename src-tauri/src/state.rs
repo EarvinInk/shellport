@@ -41,6 +41,10 @@ pub struct AppState {
     pub terms: Mutex<HashMap<String, Arc<TermHandle>>>,
     /// Background tasks that can be cancelled (log streams, port forwards, transfers).
     pub tasks: Mutex<HashMap<String, AbortHandle>>,
+    /// Forwards and database tunnels with their traffic, by task id.
+    pub tunnels: Mutex<HashMap<String, Arc<crate::ssh::tunnels::Tunnel>>>,
+    /// Password managers unlocked for this session (memory only).
+    pub source_unlocks: Mutex<HashMap<String, crate::secret_source::Unlocked>>,
     /// Host key confirmations waiting on the user.
     pub hostkey_pending: Arc<Mutex<HashMap<String, oneshot::Sender<crate::ssh::HostKeyDecision>>>>,
     /// Keyboard-interactive (2FA) prompts waiting on the user; None = cancelled.
@@ -76,6 +80,8 @@ impl AppState {
             db_sessions: Default::default(),
             terms: Default::default(),
             tasks: Default::default(),
+            tunnels: Default::default(),
+            source_unlocks: Default::default(),
             hostkey_pending: Default::default(),
             auth_pending: Default::default(),
             connecting: Default::default(),
@@ -91,6 +97,9 @@ impl AppState {
     }
 
     pub fn cancel_task(&self, id: &str) -> bool {
+        if let Some(t) = self.tunnels.lock().remove(id) {
+            t.close();
+        }
         match self.tasks.lock().remove(id) {
             Some(h) => {
                 h.abort();

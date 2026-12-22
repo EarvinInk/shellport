@@ -27,17 +27,68 @@ export interface VaultStatus {
 }
 
 export type AuthMethod =
-  | { type: "password"; secretId?: string | null }
+  | { type: "password"; secretId?: string | null; source?: SecretSource | null }
   | { type: "vault_key"; secretId?: string | null }
-  | { type: "key_file"; path: string; passphraseSecretId?: string | null }
+  | { type: "key_file"; path: string; passphraseSecretId?: string | null; passphraseSource?: SecretSource | null }
   | { type: "agent" };
 
+/** Where to find a secret in a password manager; never the secret itself. */
+export interface SecretSource {
+  kind: "keyring" | "pass" | "keepassxc" | "bitwarden" | "onepassword";
+  reference: string;
+  /** KeePassXC database file. */
+  database?: string | null;
+}
+
+/** `localPort` is the end on this computer, `remoteHost:remotePort` the server's. */
 export interface PortForward {
   id: string;
+  kind: "local" | "remote" | "dynamic";
   localPort: number;
   remoteHost: string;
   remotePort: number;
   autoStart: boolean;
+}
+
+/** A running tunnel and its traffic (M4.1). */
+export interface TunnelView {
+  id: string;
+  hostId: string;
+  kind: "local" | "remote" | "dynamic" | "database";
+  /** The saved forward or database it belongs to; `once-…` for one-off tunnels. */
+  ownerId: string;
+  name?: string | null;
+  localPort: number;
+  remoteHost: string;
+  remotePort: number;
+  uptime: number;
+  up: number;
+  down: number;
+  open: number;
+  total: number;
+  error?: string | null;
+}
+
+export type Proxy =
+  | { type: "socks5"; address: string; port: number; username?: string | null; passwordSecretId?: string | null }
+  | { type: "command"; command: string };
+
+export interface Algorithms {
+  preset: "default" | "compatible" | "secure" | "custom";
+  kex?: string[];
+  hostKeys?: string[];
+  ciphers?: string[];
+  macs?: string[];
+}
+
+export type AlgorithmCatalog = Record<"kex" | "hostKeys" | "ciphers" | "macs", { name: string; risk: "strong" | "ok" | "weak" }[]>;
+
+export interface KeyFileInfo {
+  exists: boolean;
+  tooOpen: boolean;
+  /** On a FIDO2 security key. */
+  hardware: boolean;
+  certificate?: string | null;
 }
 
 export interface Host {
@@ -49,6 +100,14 @@ export interface Host {
   username: string;
   auth: AuthMethod;
   jumpHostId?: string | null;
+  /** Instead of a jump host. */
+  proxy?: Proxy | null;
+  /** Local command run before connecting. */
+  preConnect?: string | null;
+  certificateFile?: string | null;
+  agentForward?: boolean;
+  x11Forward?: boolean;
+  algorithms?: Algorithms;
   dockerSocket?: string | null;
   tags: string[];
   color?: string | null;
@@ -75,7 +134,7 @@ export interface Host {
 
 export interface HostStatus {
   id: string;
-  /** null: not checked (behind a jump host that is up). */
+  /** null: not checked (behind a proxy, or a jump host that is up). */
   up: boolean | null;
 }
 
@@ -91,6 +150,7 @@ export interface SshConfigEntry {
   port?: number | null;
   identityFile?: string | null;
   proxyJump?: string | null;
+  proxyCommand?: string | null;
 }
 
 export type TermEvent =
@@ -202,6 +262,8 @@ export interface Settings {
   backgroundNotices: boolean;
   /** Command for "Open in my editor" (e.g. `code --wait`); empty uses the desktop's default app. */
   externalEditor: string;
+  /** Tray icon to start and stop saved port forwards. */
+  trayIcon: boolean;
 }
 
 // ---------- commands, workspaces, activity ----------
@@ -284,6 +346,8 @@ export interface AuthPrompt {
   name: string;
   instructions: string;
   prompts: { prompt: string; echo: boolean }[];
+  /** Asked by this computer (a password manager), not the server. */
+  local: boolean;
 }
 
 export interface HostKeyPrompt {
@@ -365,6 +429,7 @@ export interface DbProfile {
   database: string;
   username: string;
   passwordSecretId?: string | null;
+  passwordSource?: SecretSource | null;
   viaHostId?: string | null;
   sslMode: SslMode;
   safety: DbSafety;
@@ -459,6 +524,8 @@ export interface BackupSummary {
   secrets?: BackupCounts | null;
   vaultExists: boolean;
   vaultUnlocked: boolean;
+  /** "host: command" the new hosts would run on this computer. */
+  localCommands: string[];
 }
 
 export interface BackupRestored {

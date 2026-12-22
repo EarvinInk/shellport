@@ -45,11 +45,14 @@ Terminals, file transfers, containers, databases and an encrypted secrets vault,
 - **Command palette** (Ctrl+Shift+P): jump to any host, database, tab or action, most used first.
 - **Notes per host** in Markdown; commands in them can be copied or pasted into the host's terminal (never run on their own).
 - **Up/down dots** show which hosts are reachable (a brief check every few minutes; can be turned off).
-- Sign in with a **password, a key in the vault, a key file, or ssh-agent**.
+- Sign in with a **password, a key in the vault, a key file, or ssh-agent**, including **OpenSSH certificates** and **FIDO2 security keys** (through ssh-agent).
+- **Set up key login** in one click: a new key in the vault, added to the server and checked before the host switches to it.
+- Read passwords from **the system keyring, `pass`, KeePassXC, Bitwarden or 1Password** at connect time instead of storing them.
 - **Two-factor (keyboard-interactive) logins**, e.g. one-time codes.
-- **Jump hosts (ProxyJump)**: reach private servers through a bastion.
-- **Port forwarding** (`ssh -L`) per host, with optional auto-start on connect.
-- **Import from `~/.ssh/config`** (including `Include`, `Host *` defaults and `ProxyJump`), and keep those hosts **in sync both ways**: edits in the file show up in Shellport, and edits in Shellport change only that host's lines, keeping your comments and other settings.
+- **Jump hosts (ProxyJump), SOCKS5 proxies and ProxyCommand**: reach private servers through a bastion or proxy, with an optional check (such as "is the VPN up?") before connecting.
+- **Tunnels**: local, remote and SOCKS5 forwards (`ssh -L`, `-R`, `-D`) and database tunnels in one list with live traffic; start and stop them there, from the palette or from the tray.
+- **Agent and X11 forwarding** per host (off by default), and **algorithm presets** for old or strict servers.
+- **Import from `~/.ssh/config`** (including `Include`, `Host *` defaults, `ProxyJump` and `ProxyCommand`), and keep those hosts **in sync both ways**: edits in the file show up in Shellport, and edits in Shellport change only that host's lines, keeping your comments and other settings.
 - **Import and export hosts as CSV or JSON** (no secrets in the file).
 - A **startup command** per host, e.g. `cd /srv/app`.
 - **Hide the sidebar** (Ctrl+Shift+B) when you want the whole window for the terminal.
@@ -62,7 +65,7 @@ Terminals, file transfers, containers, databases and an encrypted secrets vault,
 - **Run on hosts**: one command on many hosts at once, with a pass/fail line and output per host ("28 of 29 OK"). `{{host}}`, `{{user}}` and `{{name}}` are filled in per host.
 - Production hosts always ask before broadcasting or running a command on them.
 - **Multi-line pastes ask first** (on production hosts by default; always or never in Settings), and a notice tells you when a long command finishes in a background tab.
-- **Ctrl+click** an address, URL or archive name in terminal output to copy it, open it, or paste the command that extracts it.
+- **Ctrl+click** an address, URL or archive name in terminal output to copy it, open it, open a tunnel to it, or paste the command that extracts it.
 - **Activity & history**: one searchable local record of database queries (re-run in one click), multi-host runs and transfers. Opt-in **terminal logs** per host (plain text, a timestamp on each line), and *Save terminal output…* for a terminal's scrollback.
 
 ### SFTP file manager
@@ -213,6 +216,15 @@ It should print `OK` next to the file you downloaded.
 Found a security issue? Please report it privately via [GitHub security advisories](https://github.com/EarvinInk/shellport/security/advisories/new) rather than a public issue.
 
 ## Current limits
+
+Connections:
+
+- FIDO2 security keys work through ssh-agent only (`ssh-add` the key first), and have been tested with a software stand-in, not a real key.
+- Password managers are read through their command-line tools (`secret-tool`, `pass`, `keepassxc-cli`, `bw`, `op`), which must be installed. Only `pass` has been tested with the real tool so far.
+- ProxyCommand and the command before connecting run without a shell: put pipes and variables in a script. ProxyCommand understands `%h`, `%p`, `%r`, `%n` and `%%`.
+- X11 forwarding is "trusted", like `ssh -Y`: programs on the server get full access to your display.
+- The tray icon needs a desktop that shows tray icons (GNOME needs the AppIndicator extension).
+- Hosts behind a proxy show no up/down dot.
 
 Files and transfers:
 

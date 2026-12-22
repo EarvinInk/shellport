@@ -5,7 +5,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
-import { Copy, ExternalLink, PackageOpen, RotateCcw, Search, WifiOff, X } from "lucide-react";
+import { ArrowLeftRight, Copy, ExternalLink, PackageOpen, RotateCcw, Search, WifiOff, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, b64ToBytes, binaryStringToB64, errMsg, type Opener } from "../lib/ipc";
 import type { TermTransfers } from "../lib/termTransfers";
@@ -687,7 +687,7 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
       {toolbar}
       <div className="relative min-h-0 flex-1 bg-[var(--term-bg)]" style={{ ["--term-bg" as string]: THEMES[settings?.theme ?? "shellport-dark"]?.background }}>
         <div ref={host} className="absolute inset-0" />
-        {linkMenu && <LinkMenu link={linkMenu} remote={!!probeHostId} onDone={() => setLinkMenu(null)} paste={(x) => (term.current?.paste(x), term.current?.focus())} />}
+        {linkMenu && <LinkMenu link={linkMenu} hostId={probeHostId} onDone={() => setLinkMenu(null)} paste={(x) => (term.current?.paste(x), term.current?.focus())} />}
         {status === "connecting" && (
           <div className="pointer-events-none absolute right-3 top-2 rounded bg-surface-3/90 px-2 py-1 text-xs text-fg-muted">Connecting…</div>
         )}
@@ -749,9 +749,9 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
   );
 }
 
-function LinkMenu({ link, remote, onDone, paste }: { link: OutputLink & { x: number; y: number }; remote: boolean; onDone: () => void; paste: (text: string) => void }) {
+function LinkMenu({ link, hostId, onDone, paste }: { link: OutputLink & { x: number; y: number }; hostId?: string; onDone: () => void; paste: (text: string) => void }) {
   const toast = useApp((s) => s.toast);
-  const serverLocal = link.kind === "address" && remote && isLoopback(link.text);
+  const serverLocal = link.kind === "address" && !!hostId && isLoopback(link.text);
   const hasPort = /:\d+$/.test(link.text);
   const item = "flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-surface-3";
   const act = (f: () => void) => (e: React.MouseEvent) => {
@@ -775,7 +775,11 @@ function LinkMenu({ link, remote, onDone, paste }: { link: OutputLink & { x: num
           <ExternalLink size={13} /> Open http://{link.text}
         </button>
       )}
-      {serverLocal && hasPort && <div className="max-w-64 px-3 py-1.5 text-[11px] text-fg-subtle">This address is on the server. Add a port forward for this host to open it here.</div>}
+      {link.kind === "address" && hasPort && hostId && (
+        <button className={item} role="menuitem" onClick={act(() => void openTunnel(hostId, link.text))}>
+          <ArrowLeftRight size={13} /> Open a tunnel to this port
+        </button>
+      )}
       {link.kind === "archive" && (
         <button className={item} role="menuitem" onClick={act(() => paste(extractCommand(link.text)))}>
           <PackageOpen size={13} /> Paste “{extractCommand(link.text)}”
@@ -783,6 +787,23 @@ function LinkMenu({ link, remote, onDone, paste }: { link: OutputLink & { x: num
       )}
     </div>
   );
+}
+
+/** Reach an address the server printed, from here (M4.1). */
+async function openTunnel(hostId: string, address: string) {
+  const at = address.lastIndexOf(":");
+  const host = address.slice(0, at).replace(/^\[|\]$/g, "");
+  const st = useApp.getState();
+  try {
+    // 0.0.0.0 and :: mean "every address"; connect to the loopback one.
+    const port = await api.tunnelOpen(hostId, host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host, Number(address.slice(at + 1)));
+    await navigator.clipboard.writeText(`127.0.0.1:${port}`).catch(() => {});
+    st.toast(`Open here as 127.0.0.1:${port} (copied). Stop it in Tunnels.`, "success");
+    await st.refreshForwards();
+    openExternal(`http://127.0.0.1:${port}`);
+  } catch (e) {
+    st.error(e);
+  }
 }
 
 /** Open a link from terminal output in the system browser, after showing the full URL. */

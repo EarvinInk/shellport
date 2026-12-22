@@ -12,9 +12,17 @@ pub struct Managed {
     pub port: Option<String>,
     pub identity_file: Option<String>,
     pub proxy_jump: Option<String>,
+    pub proxy_command: Option<String>,
 }
 
-const KEYS: [&str; 5] = ["HostName", "User", "Port", "IdentityFile", "ProxyJump"];
+const KEYS: [&str; 6] = [
+    "HostName",
+    "User",
+    "Port",
+    "IdentityFile",
+    "ProxyJump",
+    "ProxyCommand",
+];
 
 impl Managed {
     fn get(&self, key: &str) -> Option<&str> {
@@ -24,6 +32,7 @@ impl Managed {
             "Port" => self.port.as_deref(),
             "IdentityFile" => self.identity_file.as_deref(),
             "ProxyJump" => self.proxy_jump.as_deref(),
+            "ProxyCommand" => self.proxy_command.as_deref(),
             _ => None,
         }
     }
@@ -67,12 +76,13 @@ fn replace_value(line: &str, value: &str) -> String {
         &line[..indent_len],
         &t[..kw_end],
         sep,
-        quote(value)
+        quote(&t[..kw_end], value)
     )
 }
 
-fn quote(v: &str) -> String {
-    if v.contains(char::is_whitespace) {
+fn quote(key: &str, v: &str) -> String {
+    // A command is the rest of the line as it stands.
+    if !key.eq_ignore_ascii_case("ProxyCommand") && v.contains(char::is_whitespace) {
         format!("\"{v}\"")
     } else {
         v.to_string()
@@ -110,7 +120,7 @@ pub fn upsert_block(text: &str, alias: &str, m: &Managed) -> String {
         out.push_str(&format!("Host {alias}\n"));
         for k in KEYS {
             if let Some(v) = m.get(k).filter(|v| !v.is_empty()) {
-                out.push_str(&format!("    {k} {}\n", quote(v)));
+                out.push_str(&format!("    {k} {}\n", quote(k, v)));
             }
         }
         return out;
@@ -136,6 +146,11 @@ pub fn upsert_block(text: &str, alias: &str, m: &Managed) -> String {
             .iter()
             .position(|l| keyword(l).as_deref() == Some(lk.as_str()))
         {
+            // `ProxyCommand none` switches off a default from `Host *`.
+            Some(i)
+                if value.is_empty()
+                    && k == "ProxyCommand"
+                    && block[i].trim_end().to_ascii_lowercase().ends_with("none") => {}
             Some(i) if value.is_empty() => {
                 block.remove(i);
             }
@@ -148,7 +163,7 @@ pub fn upsert_block(text: &str, alias: &str, m: &Managed) -> String {
                     .rposition(|l| keyword(l).is_some())
                     .map(|i| i + 1)
                     .unwrap_or(0);
-                block.insert(at, format!("{indent}{k} {}", quote(value)));
+                block.insert(at, format!("{indent}{k} {}", quote(k, value)));
             }
         }
     }

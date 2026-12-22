@@ -272,6 +272,7 @@ pub async fn open_ssh(
     ch.request_pty(false, "xterm-256color", cols as u32, rows as u32, 0, 0, &[])
         .await?;
     let _ = ch.set_env(false, "COLORTERM", "truecolor").await;
+    conn.share_with(&ch).await?;
     let startup = conn
         .host
         .startup_command

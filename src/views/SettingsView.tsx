@@ -57,6 +57,10 @@ export function SettingsView() {
               Briefly connects to each host's SSH port every few minutes while Shellport is visible (no login). Some intrusion-prevention tools log these short connections; turn this off if yours does.
             </span>
           </div>
+          <div className="flex flex-col gap-1">
+            <Checkbox label="Tray icon for tunnels" checked={s.trayIcon ?? true} onChange={(v) => set("trayIcon", v)} />
+            <span className="pl-6 text-xs text-fg-subtle">Start and stop saved port forwards from the system tray. Appears once a host has one.</span>
+          </div>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Ask before pasting several lines" hint="Each line could run as a command.">
               <Select value={s.pasteGuard} onChange={(e) => set("pasteGuard", e.target.value as typeof s.pasteGuard)}>
