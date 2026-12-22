@@ -54,7 +54,7 @@ tempfile = "3"
 fallible-iterator = "0.3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.18"
+gtk = "0.19"
 
 # Keep debug builds small: line tables for our crate, no debug info for deps.
 [profile.dev]
