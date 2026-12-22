@@ -2,10 +2,11 @@
 //! Shellport stores only where to look, never the secret itself.
 
 use crate::localcmd;
+use crate::lockdown::Uptime;
 use crate::state::AppState;
 use anyhow::{anyhow, bail, Result};
 use serde::{Deserialize, Serialize};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use zeroize::Zeroizing;
 
@@ -98,7 +99,7 @@ impl SecretSource {
 /// reconnecting doesn't ask again. Forgotten with the vault's auto-lock time.
 pub struct Unlocked {
     value: Zeroizing<String>,
-    used: Instant,
+    used: Uptime,
 }
 
 /// Forget unlocks that weren't used for as long as the vault stays open.
@@ -116,7 +117,7 @@ pub fn expire(state: &AppState) {
 fn remembered(state: &AppState, key: &str) -> Option<Zeroizing<String>> {
     expire(state);
     state.source_unlocks.lock().get_mut(key).map(|u| {
-        u.used = Instant::now();
+        u.used = Uptime::now();
         u.value.clone()
     })
 }
@@ -126,7 +127,7 @@ fn remember(state: &AppState, key: &str, value: Zeroizing<String>) {
         key.into(),
         Unlocked {
             value,
-            used: Instant::now(),
+            used: Uptime::now(),
         },
     );
 }

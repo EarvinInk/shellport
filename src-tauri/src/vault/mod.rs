@@ -10,13 +10,13 @@
 
 pub mod keyring;
 
+use crate::lockdown::Uptime;
 use anyhow::{anyhow, bail, Context, Result};
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 const MAGIC: &[u8; 4] = b"SPV1";
@@ -163,7 +163,7 @@ pub struct Vault {
     salt: [u8; 16],
     params: KdfParams,
     data: Option<VaultData>,
-    pub last_activity: Instant,
+    pub last_activity: Uptime,
 }
 
 #[derive(Serialize)]
@@ -292,7 +292,7 @@ impl Vault {
             salt: [0; 16],
             params: KdfParams::default(),
             data: None,
-            last_activity: Instant::now(),
+            last_activity: Uptime::now(),
         }
     }
 
@@ -309,7 +309,7 @@ impl Vault {
     }
 
     pub fn touch(&mut self) {
-        self.last_activity = Instant::now();
+        self.last_activity = Uptime::now();
     }
 
     /// Create a brand-new empty vault. Fails if one already exists.

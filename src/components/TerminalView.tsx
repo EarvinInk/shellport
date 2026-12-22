@@ -12,6 +12,7 @@ import { api, b64ToBytes, binaryStringToB64, errMsg, type Opener } from "../lib/
 import type { TermTransfers } from "../lib/termTransfers";
 import type { Host, TermEvent } from "../lib/types";
 import { createSuggester, suggestionsFor, type Suggester, type Suggestion, type SuggestState } from "../lib/suggest";
+import { cleanPaste, cleanTitle, clipboardWrite, hasHiddenText, linkQuestion, OutputGuard, preview, RESET_MODES } from "../lib/termGuard";
 import { extractCommand, isLoopback, registerOutputLinks, type OutputLink } from "../lib/termLinks";
 import { setTerminalPaster, setTerminalReader, setTerminalWriter, terminalWriter, useApp } from "../store";
 import { Button, IconButton } from "./ui";
@@ -229,6 +230,8 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
   const [hints, setHints] = useState<SuggestState | null>(null);
   const suggestHost = useRef(suggestFor);
   suggestHost.current = suggestFor;
+  /** Text a program asked to put on the clipboard, waiting for your answer. */
+  const [clip, setClip] = useState<string | null>(null);
   /** When Enter was last pressed at the shell (0: no command running that we know of). */
   const cmdStart = useRef(0);
   const markCommand = useCallback((d: string) => {
@@ -244,13 +247,17 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
   const guardedPaste = useCallback(async (text: string) => {
     const t = term.current;
     if (!t || !sessionId.current) return;
+    text = cleanPaste(text);
     const multi = /\r|\n/.test(text.replace(/\s+$/, ""));
+    const hidden = hasHiddenText(text);
     const mode = useApp.getState().settings?.pasteGuard ?? "production";
     const unsafeShell = !t.modes.bracketedPasteMode;
-    if (multi && mode !== "off" && (mode === "always" || ctx.current.production || unsafeShell)) {
+    if (mode !== "off" && (hidden || (multi && (mode === "always" || ctx.current.production || unsafeShell)))) {
       const lines = text.replace(/\s+$/, "").split(/\r\n|\r|\n/).length;
       const why = ctx.current.production ? `${ctx.current.label ?? "This host"} is a production server.` : unsafeShell ? "This shell runs each pasted line immediately." : "";
-      const ok = await ask(`${why} Paste ${lines} lines?`.trim(), { title: "Paste several lines?", kind: "warning", okLabel: "Paste" });
+      const odd = hidden ? "It contains invisible characters (shown as �) that can hide what it really says." : "";
+      const what = lines === 1 ? "Paste this?" : `Paste ${lines} lines?`;
+      const ok = await ask(`${[why, odd, what].filter(Boolean).join(" ")}\n\n${preview(text)}`, { title: multi ? "Paste several lines?" : "Paste hidden characters?", kind: "warning", okLabel: "Paste" });
       if (!ok) return;
     }
     t.paste(multi ? text : text.replace(/[\r\n]+$/, ""));
@@ -380,7 +387,14 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
       }
       return true;
     });
-    t.onTitleChange((title) => cbRef.current.onTitle?.(title));
+    t.onTitleChange((title) => cleanTitle(title) && cbRef.current.onTitle?.(cleanTitle(title)));
+    // Clipboard writes from programs (OSC 52): ignored, or asked about if you
+    // chose so in Settings. Reading the clipboard is never possible.
+    t.parser.registerOscHandler(52, (data) => {
+      const text = clipboardWrite(data);
+      if (text && useApp.getState().settings?.serverClipboard === "ask") setClip(text);
+      return true;
+    });
     t.onSelectionChange(() => {
       if (useApp.getState().settings?.copyOnSelect) {
         const sel = t.getSelection();
@@ -408,6 +422,16 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
       if (sessionId.current && !readOnly) api.termResize(sessionId.current, cols, rows).catch(() => {});
     });
 
+    // The browser's own paste (middle click, Shift+Insert) goes through the same guard.
+    const el = host.current!;
+    const onPaste = (e: ClipboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const text = e.clipboardData?.getData("text/plain");
+      if (text && !readOnly) void guardedPaste(text);
+    };
+    el.addEventListener("paste", onPaste, true);
+
     const ro = new ResizeObserver(() => {
       if (host.current && host.current.offsetParent !== null) {
         try {
@@ -421,6 +445,7 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
     // For the test hook (PL.6); dropped from every build.
     if (import.meta.env.DEV && tabId) (window.__shellportTerminals ??= new Map()).set(tabId, t);
     return () => {
+      el.removeEventListener("paste", onPaste, true);
       ro.disconnect();
       if (import.meta.env.DEV && tabId && window.__shellportTerminals?.get(tabId) === t) window.__shellportTerminals.delete(tabId);
       t.dispose();
@@ -571,7 +596,9 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
     flowPaused.current = false;
     // Output on its way to the screen counts for flow control; bytes taken
     // by an in-terminal transfer never reach it, so they don't.
-    const screen = (data: string | Uint8Array) => {
+    const guard = new OutputGuard();
+    const screen = (raw: string | Uint8Array) => {
+      const data = guard.push(typeof raw === "string" ? new TextEncoder().encode(raw) : raw);
       const n = data.length;
       pending.current += n;
       t.write(data, () => {
@@ -606,6 +633,10 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
         });
       });
     }
+    // The session is over: undo the modes it left on (a stale "bracketed paste"
+    // would make the next shell look safe to paste into), then say why.
+    const end = (note: string) =>
+      t.write("\x18", () => t.write((t.buffer.active.type === "alternate" ? "\x1b[?1049l" : "") + RESET_MODES + note));
     const ch = new Channel<TermEvent>();
     ch.onmessage = (ev) => {
       if (cancelled) return;
@@ -616,34 +647,21 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
           xfer.current.output(bytes);
           return;
         }
-        pending.current += bytes.length;
-        t.write(bytes, () => {
-          pending.current -= bytes.length;
-          const id = sessionId.current ?? myId;
-          if (flowPaused.current && pending.current < FLOW_LOW && id) {
-            flowPaused.current = false;
-            api.termFlow(id, false).catch(() => {});
-          }
-        });
-        const id = sessionId.current ?? myId;
-        if (!flowPaused.current && pending.current > FLOW_HIGH && id) {
-          flowPaused.current = true;
-          api.termFlow(id, true).catch(() => {});
-        }
+        screen(bytes);
       } else if (ev.type === "lost") {
         sessionId.current = null;
         cbRef.current.onClosed?.(myId);
-        t.write(`\r\n\x1b[33m[connection lost: ${ev.reason}]\x1b[0m\r\n`);
+        end(`\r\n\x1b[33m[connection lost: ${cleanTitle(ev.reason)}]\x1b[0m\r\n`);
         setStatus("lost");
         const policy = cbRef.current.onLost ?? "ask";
         setError(policy === "ask" ? `Connection lost: ${ev.reason}` : null);
         if (policy === "reconnect") scheduleReconnect();
         else if (policy === "close") cbRef.current.onCloseTab?.();
       } else if (ev.type === "error") {
-        t.write(`\r\n\x1b[31m${ev.message}\x1b[0m\r\n`);
+        t.write(`\r\n\x1b[31m${cleanPaste(ev.message)}\x1b[0m\r\n`);
       } else if (ev.type === "exit") {
         setStatus("closed");
-        t.write(`\r\n\x1b[90m[session ended${ev.code != null ? ` with code ${ev.code}` : ""}]\x1b[0m\r\n`);
+        end(`\r\n\x1b[90m[session ended${ev.code != null ? ` with code ${ev.code}` : ""}]\x1b[0m\r\n`);
         cbRef.current.onClosed?.(myId);
         sessionId.current = null;
       }
@@ -671,7 +689,7 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
         const msg = errMsg(e);
         // While reconnecting on our own, keep trying unless retrying can't help.
         if (auto.current && !FATAL.test(msg)) {
-          t.write(`\x1b[90m[reconnect failed: ${msg}]\x1b[0m\r\n`);
+          t.write(`\x1b[90m[reconnect failed: ${cleanPaste(msg)}]\x1b[0m\r\n`);
           setStatus("lost");
           scheduleReconnect();
           return;
@@ -725,7 +743,23 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
       {toolbar}
       <div className="relative min-h-0 flex-1 bg-[var(--term-bg)]" style={{ ["--term-bg" as string]: THEMES[settings?.theme ?? "shellport-dark"]?.background }}>
         <div ref={host} className="absolute inset-0" />
-        {linkMenu && <LinkMenu link={linkMenu} hostId={probeHostId} onDone={() => setLinkMenu(null)} paste={(x) => (term.current?.paste(x), term.current?.focus())} />}
+        {linkMenu && <LinkMenu link={linkMenu} hostId={probeHostId} onDone={() => setLinkMenu(null)} paste={(x) => void guardedPaste(x).then(() => term.current?.focus())} />}
+        {clip && (
+          <div className="absolute left-3 top-2 z-20 max-w-lg rounded-lg border border-warn/40 bg-surface-2/95 px-3 py-2 shadow-lg" role="alert">
+            <div className="text-xs text-fg">
+              A program in {label ?? "this terminal"} wants to put {clip.length.toLocaleString()} {clip.length === 1 ? "character" : "characters"} on your clipboard:
+            </div>
+            <pre className="my-1.5 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-0 px-2 py-1 font-mono text-[11px] text-fg-muted">{preview(clip)}</pre>
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => (setClip(null), term.current?.focus())}>
+                Ignore
+              </Button>
+              <Button size="sm" variant="primary" onClick={() => navigator.clipboard.writeText(clip).then(() => (setClip(null), term.current?.focus()), (e) => useApp.getState().error(e))}>
+                Copy
+              </Button>
+            </div>
+          </div>
+        )}
         {hints && active && term.current && <SuggestMenu s={hints} term={term.current} pick={(x) => (suggester.current?.pick(x), term.current?.focus())} />}
         {status === "connecting" && (
           <div className="pointer-events-none absolute right-3 top-2 rounded bg-surface-3/90 px-2 py-1 text-xs text-fg-muted">Connecting…</div>
@@ -890,13 +924,6 @@ async function openTunnel(hostId: string, address: string) {
 
 /** Open a link from terminal output in the system browser, after showing the full URL. */
 async function openExternal(uri: string) {
-  let url: URL;
-  try {
-    url = new URL(uri);
-  } catch {
-    return;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return;
-  const ok = await ask(`Open this link in your browser?\n\n${url.href}`, { title: "Open link", kind: "info", okLabel: "Open", cancelLabel: "Cancel" });
-  if (ok) api.openUrl(url.href).catch(() => {});
+  const q = linkQuestion(uri);
+  if (q && (await ask(q.text, { title: "Open link", kind: "info", okLabel: "Open", cancelLabel: "Cancel" }))) api.openUrl(q.url).catch(() => {});
 }

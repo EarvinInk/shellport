@@ -5,11 +5,12 @@ import { acceptCompletion, autocompletion } from "@codemirror/autocomplete";
 import { markdown } from "@codemirror/lang-markdown";
 import { bracketMatching, foldGutter, HighlightStyle, indentOnInput, LanguageSupport, StreamLanguage, syntaxHighlighting, type StreamParser } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
-import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder as placeholderExt } from "@codemirror/view";
+import { Compartment, EditorState, type Extension, type Range, StateEffect } from "@codemirror/state";
+import { Decoration, type DecorationSet, drawSelection, EditorView, ViewPlugin, type ViewUpdate, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder as placeholderExt } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { useEffect, useImperativeHandle, useRef } from "react";
 import { sqlLanguage } from "../lib/sqlComplete";
+import { privateSpans, STREAMER_EVENT } from "../lib/streamer";
 import type { EditorHandle, EditorProps } from "./Editor";
 
 const theme = EditorView.theme(
@@ -59,6 +60,37 @@ const highlight = HighlightStyle.define([
   { tag: [t.meta, t.processingInstruction], color: "#89ddff" },
   { tag: t.invalid, color: "var(--color-danger)" },
 ]);
+
+/** Streamer mode (PL.2): paints over private text without changing the document. */
+const recheck = StateEffect.define<null>();
+const coverPrivate = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    private view: EditorView;
+    private onChange = () => this.view.dispatch({ effects: recheck.of(null) });
+    constructor(view: EditorView) {
+      this.view = view;
+      this.decorations = this.find(view);
+      window.addEventListener(STREAMER_EVENT, this.onChange);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged || u.transactions.some((t) => t.effects.some((e) => e.is(recheck)))) this.decorations = this.find(u.view);
+    }
+    destroy() {
+      window.removeEventListener(STREAMER_EVENT, this.onChange);
+    }
+    find(view: EditorView): DecorationSet {
+      const marks: Range<Decoration>[] = [];
+      for (const { from, to } of view.visibleRanges)
+        for (let line = view.state.doc.lineAt(from); ; line = view.state.doc.line(line.number + 1)) {
+          for (const s of privateSpans(line.text)) marks.push(Decoration.mark({ class: "cm-private" }).range(line.from + s.start, line.from + s.end));
+          if (line.to >= to || line.number === view.state.doc.lines) break;
+        }
+      return Decoration.set(marks, true);
+    }
+  },
+  { decorations: (p) => p.decorations },
+);
 
 /** Legacy (stream) modes, loaded only when a file needs one. */
 const legacy: Record<string, () => Promise<StreamParser<unknown>>> = {
@@ -112,6 +144,8 @@ export default function EditorImpl({ value, onChange, language, fileName, readOn
   const langComp = useRef(new Compartment());
   const roComp = useRef(new Compartment());
   const wrapComp = useRef(new Compartment());
+  /** Texts passed to `onChange` that haven't come back as `value` yet. */
+  const sent = useRef<string[]>([]);
   // Latest callbacks, read by the keymap without rebuilding the editor.
   const cb = useRef({ onChange, onSave, onRun, onToggleWrap });
   cb.current = { onChange, onSave, onRun, onToggleWrap };
@@ -151,6 +185,7 @@ export default function EditorImpl({ value, onChange, language, fileName, readOn
           highlightActiveLine(),
           highlightSelectionMatches(),
           search({ top: true }),
+          coverPrivate,
           keys,
           theme,
           syntaxHighlighting(highlight),
@@ -159,7 +194,11 @@ export default function EditorImpl({ value, onChange, language, fileName, readOn
           roComp.current.of(EditorState.readOnly.of(!!readOnly)),
           wrapComp.current.of(wrap ? EditorView.lineWrapping : []),
           EditorView.updateListener.of((u) => {
-            if (u.docChanged) cb.current.onChange?.(u.state.doc.toString());
+            if (!u.docChanged || !cb.current.onChange) return;
+            const text = u.state.doc.toString();
+            sent.current.push(text);
+            if (sent.current.length > 50) sent.current.shift();
+            cb.current.onChange(text);
           }),
         ],
       }),
@@ -175,7 +214,12 @@ export default function EditorImpl({ value, onChange, language, fileName, readOn
   }, []);
 
   // Text replaced from outside (reload, history pick): swap it in without an undo step loop.
+  // Our own text comes back as `value` a moment later, when more may have been
+  // typed; writing it back then would delete that.
   useEffect(() => {
+    const echo = sent.current.lastIndexOf(value);
+    sent.current.splice(0, echo < 0 ? sent.current.length : echo + 1);
+    if (echo >= 0) return;
     const v = view.current;
     if (v && value !== v.state.doc.toString()) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } });
   }, [value]);

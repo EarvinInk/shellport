@@ -23,7 +23,10 @@ fn supported() -> bool {
     })
 }
 
-fn label(host: &str, f: &PortForward) -> String {
+fn label(host: &str, f: &PortForward, private: bool) -> String {
+    if private {
+        return format!("{host}: port {}", f.local_port);
+    }
     match f.kind {
         ForwardKind::Local => format!(
             "{host}: {} → {}:{}",
@@ -57,6 +60,7 @@ pub fn refresh(app: &AppHandle) {
 fn rebuild(app: &AppHandle) -> tauri::Result<()> {
     let state = app.state::<AppState>();
     let hosts = state.hosts.lock().list();
+    let private = state.settings.lock().streamer_mode;
     let wanted = state.settings.lock().tray_icon
         && hosts.iter().any(|h| !h.forwards.is_empty())
         && supported();
@@ -82,7 +86,7 @@ fn rebuild(app: &AppHandle) -> tauri::Result<()> {
         menu.append(&CheckMenuItem::with_id(
             app,
             id,
-            label(&h.name, f),
+            label(&h.name, f, private),
             true,
             on,
             None::<&str>,

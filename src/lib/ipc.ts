@@ -41,6 +41,7 @@ import type {
   SecretInput,
   SecretMeta,
   Settings,
+  SystemInfo,
   SshConfigEntry,
   TermEvent,
   TransferView,
@@ -244,6 +245,7 @@ export const api = {
     invoke<string>("docker_logs_multi", { endpoint, containers, tail, timestamps, follow, onEvent }),
 
   // settings
+  systemInfo: () => invoke<SystemInfo>("system_info"),
   settingsGet: () => invoke<Settings>("settings_get"),
   sessionLoad: () => invoke<unknown>("session_load"),
   sessionSave: (session: unknown) => invoke<void>("session_save", { session }),

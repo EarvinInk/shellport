@@ -11,6 +11,8 @@ mod known_hosts;
 mod local_edit;
 mod local_fs;
 mod localcmd;
+mod lockdown;
+mod logbook;
 mod monitor;
 mod paths;
 mod podman;
@@ -32,7 +34,7 @@ mod vault;
 
 use state::AppState;
 use std::time::Duration;
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 
 /// Lock the vault after the configured idle period and tell the UI.
 fn spawn_auto_lock(app: tauri::AppHandle) {
@@ -57,8 +59,7 @@ fn spawn_auto_lock(app: tauri::AppHandle) {
                 }
             };
             if locked {
-                state.source_unlocks.lock().clear();
-                let _ = app.emit("vault-locked", ());
+                lockdown::locked(&app);
             }
         }
     });
@@ -66,12 +67,16 @@ fn spawn_auto_lock(app: tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    logbook::start();
+    lockdown::protect_memory();
     let state = AppState::new().expect("failed to initialise Shellport config directory");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(lockdown::stay_on_page())
         .manage(state)
         .setup(|app| {
             spawn_auto_lock(app.handle().clone());
+            lockdown::watch_session(app.handle());
             local_edit::clean_leftovers();
             tray::refresh(app.handle());
             #[cfg(all(debug_assertions, unix))]
@@ -189,6 +194,7 @@ pub fn run() {
             commands::docker_image_pull,
             commands::docker_project_action,
             commands::docker_logs_multi,
+            commands::system_info,
             commands::settings_get,
             commands::settings_save,
             commands::session_load,

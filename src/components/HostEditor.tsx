@@ -197,7 +197,7 @@ export function HostEditor() {
         <Section title="Connection">
           <div className="grid grid-cols-[1fr_7rem] gap-4">
             <Field label="Hostname / IP">
-              <Input value={h.hostname} onChange={(e) => set("hostname", e.target.value)} placeholder="10.0.0.5 or server.example.com" />
+              <Input data-private value={h.hostname} onChange={(e) => set("hostname", e.target.value)} placeholder="10.0.0.5 or server.example.com" />
             </Field>
             <Field label="Port">
               <Input type="number" value={h.port} onChange={(e) => set("port", Number(e.target.value) || 22)} />
@@ -205,7 +205,7 @@ export function HostEditor() {
           </div>
           <div className="mt-4 grid grid-cols-2 gap-4">
             <Field label="Username">
-              <Input value={h.username} onChange={(e) => set("username", e.target.value)} placeholder="root" />
+              <Input data-private value={h.username} onChange={(e) => set("username", e.target.value)} placeholder="root" />
             </Field>
           </div>
           <RouteFields key={h.id} h={h} setH={setH} hosts={hosts} />

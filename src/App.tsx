@@ -21,6 +21,7 @@ import { endpointHost } from "./lib/endpoint";
 import { DockerSidebar, HostsSidebar } from "./components/HostsSidebar";
 import { ImportDialog } from "./components/ImportDialog";
 import { Empty, ProdBadge } from "./components/ui";
+import { StreamerMode } from "./components/Privacy";
 import { api } from "./lib/ipc";
 import { onWindowFocus } from "./lib/windowFocus";
 import { paneHosts, useApp, type Tab } from "./store";
@@ -100,7 +101,10 @@ export default function App() {
   const { tabs, activeTab, setActive, closeTab, openTab, sidebar, setSidebar, sidebarCollapsed, toggleSidebar, vault, refreshVault, refreshHosts, refreshDbs, loadSettings, toast } = useApp();
 
   useEffect(() => {
-    Promise.all([loadSettings(), refreshHosts(), refreshDbs(), useApp.getState().refreshLibrary()]).then(() => useApp.getState().restoreSession());
+    // Settings first: streamer mode must be on before any name is shown.
+    loadSettings()
+      .then(() => Promise.all([refreshHosts(), refreshDbs(), useApp.getState().refreshLibrary()]))
+      .then(() => useApp.getState().restoreSession());
     useApp.getState().refreshForwards();
     refreshVault().then(async () => {
       const v = useApp.getState().vault;
@@ -303,6 +307,7 @@ export default function App() {
             <Plus size={14} />
           </button>
           <div className="flex-1" />
+          <StreamerMode />
           <TunnelsButton />
           <TransfersButton />
           <button

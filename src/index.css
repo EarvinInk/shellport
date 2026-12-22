@@ -62,3 +62,16 @@ body,
 .xterm-viewport {
   background-color: transparent !important;
 }
+
+/* Streamer mode (lib/streamer.ts): form fields and the code editor. */
+[data-covered] {
+  -webkit-text-security: disc;
+}
+select[data-covered] {
+  color: transparent !important;
+}
+.cm-private,
+.cm-private * {
+  color: transparent !important;
+  background-color: #3a4456 !important;
+}

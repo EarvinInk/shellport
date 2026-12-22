@@ -25,6 +25,9 @@ All notable changes to Shellport are listed here. Versions follow [semantic vers
 - **Set up key login** in the host editor: makes a key in the vault, adds it to the server, checks that it works and only then switches the host to it. Key files other users can read are pointed out and fixed in one click.
 - **Passwords from a password manager**: read a host or database password, or a key's passphrase, from the system keyring, `pass`, KeePassXC, Bitwarden or 1Password each time you connect.
 - **Algorithm presets** per host: Secure, Compatible (for old routers and appliances) or a custom choice with risk labels. When a server has no algorithm in common, the message says what it offers.
+- **Streamer mode** (Settings or the palette): covers addresses, host names and user names on screen, in lists, terminals, editors, form fields and tooltips, for screen sharing and recordings.
+- **Diagnostic report** for bug reports (Settings): your system, settings and recent messages, with addresses and names replaced. You see it before you save or copy it, and nothing is sent.
+- **Clipboard writes from terminal programs** (OSC 52) can be allowed one at a time: Shellport shows the text and asks. Off by default.
 - The licenses of all third-party software included in Shellport are listed in `THIRD_PARTY_LICENSES.md`, installed with the app and attached to each release.
 
 ### Changed
@@ -33,9 +36,17 @@ All notable changes to Shellport are listed here. Versions follow [semantic vers
 - Hosts files (JSON or CSV) never carry commands to run, password manager entries, or agent and X11 forwarding. Restoring a backup lists the programs its hosts would run on this computer.
 
 ### Fixed
+- Letters typed quickly in the SQL, file and notes editors could disappear.
 - *Run* and *Explain* right after typing could use the SQL from just before the last change. They now always use what the editor shows.
 
 ### Security
+- **Pasted text can no longer run by itself.** Text copied from a web page could hide a sequence that ends the shell's paste protection, so the rest ran at once. Control characters are now removed from everything you paste.
+- Middle-click and Shift+Insert pastes now follow the *Ask before pasting several lines* setting, which only covered Ctrl+Shift+V. The question shows the text, and also appears when it contains invisible characters.
+- A few bytes of terminal output (a control sequence with a huge number) could freeze the whole app. Numbers and lengths in control sequences are now capped.
+- The vault locks when the screen locks or the computer sleeps (can be turned off), and time asleep now counts towards the auto-lock.
+- Other programs you run can no longer read Shellport's memory, where the unlocked vault's key is, and it stays out of crash dumps.
+- Terminal modes a program left on end with its session, tab titles lose hidden characters, and the question before opening a link names the site it really goes to.
+- The window refuses to load any page but its own.
 - Channels opened by a server towards this computer are refused unless you turned on the matching feature for that host.
 
 ## [0.2.1] - 2026-11-11

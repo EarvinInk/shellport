@@ -55,6 +55,9 @@ jobs:
       - name: Build UI (type-check + bundle)
         run: pnpm build
 
+      - name: UI unit tests
+        run: node --test dev/*.test.mjs
+
       - name: Check the test hook stays out of builds
         run: dev/check-no-test-hook.sh
 
