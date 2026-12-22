@@ -124,9 +124,9 @@ What is happening on a server, without leaving Shellport and without installing 
 
 | # | Item | Builds on | Why | Size |
 |---|------|-----------|-----|------|
-| M5.1 | **System monitor panel** beside a terminal: CPU, memory, disk and network, with processes and connections on demand, read over the existing connection only while the panel is open. | M1.1 | [conghuahuadan][cg-sp] and five more of the projects reviewed. | L |
-| M5.2 | **Podman** alongside Docker in the containers view, locally and over SSH. | — | [XPipe][xpipe], [purple][purple], [Termix][termix]. | S–M |
-| M5.3 | **Command suggestions** (opt-in per host): while typing a command name, suggest commands found on the server's `PATH` (read once per connection) and from the commands library, with a one-line offline description (bundled tldr-pages). Tab or Enter only fills the name. Never reads shell history. | M2.2 | The headline feature of [conghuahuadan][cg-sp]. | L |
+| M5.1 ✅ | **System monitor panel** beside a terminal: CPU, memory, disk and network, with processes and connections on demand, read over the existing connection only while the panel is open. | M1.1 | [conghuahuadan][cg-sp] and five more of the projects reviewed. | L |
+| M5.2 ✅ | **Podman** alongside Docker in the containers view, locally and over SSH. | — | [XPipe][xpipe], [purple][purple], [Termix][termix]. | S–M |
+| M5.3 ✅ | **Command suggestions** (opt-in per host): while typing a command name, suggest commands found on the server's `PATH` (read once per connection) and from the commands library, with a one-line offline description (bundled tldr-pages). Tab or Enter only fills the name. Never reads shell history. | M2.2 | The headline feature of [conghuahuadan][cg-sp]. | L |
 
 ## M6: Databases, deeper
 

@@ -25,6 +25,7 @@ registerPaletteSource("core", () => {
       { ...base, id: `ssh:${h.id}`, title: `Terminal: ${h.name}`, icon: <SquareTerminal size={I} />, run: () => openSsh(h) },
       { ...base, id: `sftp:${h.id}`, title: `Files: ${h.name}`, icon: <FolderOpen size={I} />, run: () => openSftp(h) },
       { ...base, id: `docker:${h.id}`, title: `Docker: ${h.name}`, icon: <Box size={I} />, run: () => openDocker(h.id, h.name) },
+      { ...base, id: `podman:${h.id}`, title: `Podman: ${h.name}`, icon: <Box size={I} />, run: () => openDocker(h.id, h.name, "podman") },
       { ...base, id: `notes:${h.id}`, title: `Notes: ${h.name}`, icon: <NotebookPen size={I} />, run: () => s.setNotesHost(h.id) },
       { ...base, id: `edit:${h.id}`, title: `Edit host: ${h.name}`, icon: <Pencil size={I} />, run: () => s.setHostEditor(h) },
       {
@@ -57,7 +58,9 @@ registerPaletteSource("core", () => {
     app("settings", "Settings", <SettingsIcon size={I} />, () => s.openTab({ kind: "settings", title: "Settings" }, { unique: true }), "preferences backup"),
     app("sidebar-hosts", "Show hosts", <Server size={I} />, () => s.setSidebar("hosts")),
     app("sidebar-dbs", "Show databases", <Database size={I} />, () => s.setSidebar("databases")),
-    app("sidebar-docker", "Show Docker", <Box size={I} />, () => s.setSidebar("docker")),
+    app("docker-local", "Docker on this computer", <Box size={I} />, () => openDocker("local", "Local"), "containers"),
+    app("podman-local", "Podman on this computer", <Box size={I} />, () => openDocker("local", "Local", "podman"), "containers"),
+    app("sidebar-docker", "Show containers", <Box size={I} />, () => s.setSidebar("docker"), "docker podman"),
     app("keys", "Generate an SSH key", <KeyRound size={I} />, () => s.openTab({ kind: "vault", title: "Vault" }, { unique: true }), "ed25519"),
   );
   return items;

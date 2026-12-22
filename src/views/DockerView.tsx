@@ -23,6 +23,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TerminalView } from "../components/TerminalView";
 import { Badge, Button, Checkbox, Empty, IconButton, Input, Modal } from "../components/ui";
+import { parseEndpoint } from "../lib/endpoint";
 import { api, errMsg, formatBytes } from "../lib/ipc";
 import type { ContainerInfo, DockerAction, EndpointInfo, ImageInfo } from "../lib/types";
 import { useApp } from "../store";
@@ -150,7 +151,8 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [inspect, setInspect] = useState<{ name: string; json: unknown } | null>(null);
   const [confirmRm, setConfirmRm] = useState<ContainerInfo | null>(null);
-  const endpointName = useApp((s) => (endpoint === "local" ? "Local" : s.hosts.find((h) => h.id === endpoint)?.name ?? endpoint));
+  const { place, label: engine } = parseEndpoint(endpoint);
+  const endpointName = useApp((s) => (place === "local" ? "Local" : s.hosts.find((h) => h.id === place)?.name ?? place));
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -252,7 +254,7 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
               {info && <Badge tone="info">{info.mode === "local" ? "local socket" : info.mode === "ssh-socket" ? "SSH tunnel" : "SSH · docker CLI"}</Badge>}
             </div>
             <div className="text-xs text-fg-subtle">
-              {info?.serverVersion ? `Docker ${info.serverVersion}` : loading ? "Connecting…" : "Docker"}
+              {info?.serverVersion ? `${engine} ${info.serverVersion}` : loading ? "Connecting…" : engine}
               {loaded && tab === "containers" && (
                 <>
                   {" · "}
@@ -310,7 +312,7 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
       {/* Body */}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {err ? (
-          <Empty icon={<Box size={32} />} title="Docker unavailable">
+          <Empty icon={<Box size={32} />} title={`${engine} unavailable`}>
             <div className="mb-3 whitespace-pre-wrap">{err}</div>
             <Button
               onClick={async () => {

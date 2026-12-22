@@ -23,6 +23,7 @@ fn portable(mut h: Host) -> Host {
     h.pre_connect = None;
     h.agent_forward = false;
     h.x11_forward = false;
+    h.suggest_commands = false;
     h.proxy = match h.proxy {
         Some(Proxy::Socks5 { address, port, .. }) => Some(Proxy::Socks5 {
             address,
@@ -324,6 +325,7 @@ mod tests {
         });
         a.agent_forward = true;
         a.x11_forward = true;
+        a.suggest_commands = true;
         a.auth = AuthMethod::Password {
             secret_id: None,
             source: Some(crate::secret_source::SecretSource {
@@ -345,6 +347,7 @@ mod tests {
             parse(&serde_json::json!({ "shellport_hosts": 1, "hosts": [&a] }).to_string()).unwrap();
         let h = &imp.hosts[0];
         assert!(h.local_commands().is_empty() && !h.agent_forward && !h.x11_forward);
+        assert!(!h.suggest_commands);
         assert!(!h.forwards[0].auto_start);
         assert!(!serde_json::to_string(h).unwrap().contains("bank"));
         assert!(!export_json(&[a]).unwrap().contains("evil"));

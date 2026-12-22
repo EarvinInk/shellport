@@ -4,6 +4,7 @@ import type {
   KeyFileInfo,
   SecretSource,
   TunnelView,
+  MonitorSample,
   BackupRestored,
   BackupSummary,
   ActivityEntry,
@@ -194,6 +195,10 @@ export const api = {
   transferCancel: (id: string) => invoke<void>("transfer_cancel", { id }),
   transferStartNow: (id: string) => invoke<void>("transfer_start_now", { id }),
   transferClear: (ids?: string[]) => invoke<void>("transfer_clear", { ids }),
+
+  // server monitor, command suggestions
+  monitorSample: (hostId: string | null, processes: boolean, connections: boolean) => invoke<MonitorSample>("monitor_sample", { hostId, processes, connections }),
+  hostCommands: (hostId: string) => invoke<string[]>("host_commands", { hostId }),
 
   // docker
   dockerInfo: (endpoint: string) => invoke<EndpointInfo>("docker_info", { endpoint }),

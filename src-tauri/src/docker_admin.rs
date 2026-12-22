@@ -271,8 +271,10 @@ impl DockerBackend {
                         u.reclaimable,
                     ));
                 }
-                if v.is_empty() {
-                    // Engines older than API 1.52 don't send the *Usage summaries: count from listings.
+                if v.iter().all(|r| r.total == 0) {
+                    // Engines older than API 1.52 don't send the *Usage summaries, and
+                    // Podman sends them without counts: count from listings.
+                    v.clear();
                     let images = docker
                         .list_images(None::<bollard::query_parameters::ListImagesOptions>)
                         .await?;
@@ -411,6 +413,11 @@ impl DockerBackend {
                             add(d.len(), x.space_reclaimed, vec![]);
                         }
                         // Build cache prune needs BuildKit; don't fail a system prune because of it.
+                        // Podman keeps no separate build cache.
+                        Err(bollard::errors::Error::DockerResponseServerError {
+                            status_code: 404,
+                            ..
+                        }) if target == PruneTarget::System => {}
                         Err(e) if target == PruneTarget::System => {
                             r.details.push(format!("build cache skipped: {e}"))
                         }
@@ -1199,6 +1206,7 @@ mod live {
         let b = DockerBackend::Api {
             docker,
             _bridge: None,
+            service: None,
         };
 
         let df = b.disk_usage().await.unwrap();

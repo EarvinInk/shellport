@@ -66,7 +66,7 @@ pnpm build                                                    # type-check and b
 cargo test --manifest-path src-tauri/Cargo.toml --lib --locked  # Rust unit tests
 ```
 
-If you changed how Shellport connects, also run `dev/live-test.sh`. It tests tunnels, routes, certificates and logins against a real OpenSSH server in a throwaway Docker container (CI doesn't run it).
+If you changed how Shellport connects, also run `dev/live-test.sh`. It tests tunnels, routes, certificates and logins against a real OpenSSH server in a throwaway Docker container (CI doesn't run it). `dev/live-podman-test.sh` does the same for Podman, here and over SSH.
 
 If the formatting check fails, run `cargo fmt --manifest-path src-tauri/Cargo.toml` to fix it.
 

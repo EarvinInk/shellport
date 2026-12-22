@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { ArrowLeftRight, Box, FileUp, FolderOpen, NotebookPen, Pencil, Plus, Search, Server, SquareTerminal, Terminal, Unplug } from "lucide-react";
 import { useMemo, useState } from "react";
+import { endpointFor, type ContainerEngine } from "../lib/endpoint";
 import { api } from "../lib/ipc";
 import type { Host } from "../lib/types";
 import { useApp } from "../store";
@@ -12,8 +13,8 @@ export function openSsh(h: Host) {
 export function openSftp(h: Host) {
   useApp.getState().openTab({ kind: "sftp", title: `${h.name} · files`, hostId: h.id }, { unique: true });
 }
-export function openDocker(endpoint: string, name: string) {
-  useApp.getState().openTab({ kind: "docker", title: `${name} · docker`, endpoint }, { unique: true });
+export function openDocker(place: string, name: string, engine: ContainerEngine = "docker") {
+  useApp.getState().openTab({ kind: "docker", title: `${name} · ${engine}`, endpoint: endpointFor(engine, place) }, { unique: true });
 }
 
 function authLabel(h: Host) {
@@ -164,15 +165,28 @@ function HostRow({ h }: { h: Host }) {
 
 export function DockerSidebar() {
   const { hosts } = useApp();
+  const [engine, setEngine] = useState<ContainerEngine>(() => (localStorage.getItem("shellport.engine") === "podman" ? "podman" : "docker"));
+  const pick = (e: ContainerEngine) => {
+    localStorage.setItem("shellport.engine", e);
+    setEngine(e);
+  };
+  const podman = engine === "podman";
   return (
     <div className="flex h-full flex-col">
-      <div className="px-3 pb-2 pt-3 text-xs font-semibold uppercase tracking-wider text-fg-subtle">Docker endpoints</div>
+      <div className="px-3 pb-2 pt-3 text-xs font-semibold uppercase tracking-wider text-fg-subtle">Containers</div>
+      <div className="mx-3 mb-2 flex rounded-md bg-surface-2 p-0.5 text-xs" role="tablist" aria-label="Container engine">
+        {(["docker", "podman"] as const).map((e) => (
+          <button key={e} role="tab" aria-selected={engine === e} onClick={() => pick(e)} className={clsx("flex-1 cursor-pointer rounded px-2 py-1 capitalize", engine === e ? "bg-surface-4 text-fg" : "text-fg-muted hover:text-fg")}>
+            {e}
+          </button>
+        ))}
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2">
-        <EndpointRow name="Local" detail="unix:///var/run/docker.sock" onClick={() => openDocker("local", "Local")} />
+        <EndpointRow name="Local" detail={podman ? "Your own containers" : "unix:///var/run/docker.sock"} onClick={() => openDocker("local", "Local", engine)} />
         <div className="px-2 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle">Over SSH</div>
         {hosts.length === 0 && <div className="px-2 text-sm text-fg-subtle">Add an SSH host to manage its containers.</div>}
         {hosts.map((h) => (
-          <EndpointRow key={h.id} name={h.name} detail={`${h.hostname} · ${h.dockerSocket || "/var/run/docker.sock"}`} onClick={() => openDocker(h.id, h.name)} />
+          <EndpointRow key={h.id} name={h.name} detail={podman ? `${h.hostname} · containers of ${h.username}` : `${h.hostname} · ${h.dockerSocket || "/var/run/docker.sock"}`} onClick={() => openDocker(h.id, h.name, engine)} />
         ))}
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { ArrowDownUp, ArrowLeftRight, Columns2, Download, FolderOpen, History, LayoutGrid, Play, Radio, Rows2, ScrollText, SquareTerminal } from "lucide-react";
+import { Activity, ArrowDownUp, ArrowLeftRight, Columns2, Download, FolderOpen, History, LayoutGrid, Play, Radio, Rows2, ScrollText, SquareTerminal } from "lucide-react";
 import { registerPaletteSource, type PaletteItem } from "../lib/palette";
 import { commandAppliesTo } from "../lib/panes";
 import { api } from "../lib/ipc";
@@ -27,6 +27,14 @@ registerPaletteSource("work", () => {
         icon: <Radio size={I} />,
         keywords: "send input multiple synchronize",
         run: () => toggleBroadcast(term.id),
+      },
+      {
+        id: "pane:monitor",
+        title: s.monitor[term.id] ? "Hide system monitor" : "System monitor",
+        group,
+        icon: <Activity size={I} />,
+        keywords: "cpu memory ram disk network processes connections top htop",
+        run: () => s.toggleMonitor(term.id),
       },
     );
     for (const h of s.hosts) {

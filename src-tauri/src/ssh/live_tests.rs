@@ -113,7 +113,247 @@ fn live_connections() {
         algorithms(&app).await;
         sources(&app).await;
         key_setup(&app).await;
+        monitor(&app).await;
     });
+}
+
+/// The system monitor and the list of commands, on a BusyBox server.
+async fn monitor(app: &AppHandle) {
+    let h = save(app, |h| h.suggest_commands = true);
+    let read = || crate::monitor::sample(app, Some(&h.id), true, true);
+    let e = read().await.unwrap_err();
+    assert!(e.to_string().contains("Not connected"), "{e:#}");
+    let c = get_conn(app.clone(), h.id.clone(), 0).await.unwrap();
+    let a = read().await.unwrap();
+    assert!(a.os.contains("Alpine"), "{}", a.os);
+    assert!(a.mem.total > 0 && a.cpus.len() > 1 && !a.nets.is_empty());
+    assert!(a.filesystems.iter().any(|f| f.mount == "/"));
+    let p = a.processes.unwrap();
+    let sshd = p.iter().find(|p| p.name.starts_with("sshd")).unwrap();
+    assert!(sshd.memory > 0 && sshd.user == "root" && sshd.command.contains("sshd"));
+    let l = a.connections.unwrap();
+    assert!(l
+        .iter()
+        .any(|c| c.state == "LISTEN" && c.local == "127.0.0.1:7000"));
+    let b = read().await.unwrap();
+    assert!(b.cpus[0].total > a.cpus[0].total && b.uptime >= a.uptime);
+    println!("ok: system monitor");
+    let n = crate::monitor::path_commands(app, &h.id).await.unwrap();
+    assert!(["ls", "ssh-keygen", "wc"]
+        .iter()
+        .all(|c| n.iter().any(|x| x == c)));
+    assert!(c.commands.initialized());
+    println!("ok: {} command names", n.len());
+    let h = save(app, |_| {});
+    let e = crate::monitor::path_commands(app, &h.id).await.unwrap_err();
+    assert!(e.to_string().contains("are off"), "{e:#}");
+    println!("ok: command names only where turned on");
+}
+
+/// Podman here (rootless) and on a server, neither with its socket running.
+#[test]
+#[ignore = "needs dev/live-podman-test.sh"]
+fn live_podman() {
+    let mut ctx = tauri::generate_context!();
+    ctx.config_mut().app.windows.clear();
+    let app = tauri::Builder::default()
+        .any_thread()
+        .manage(AppState::new().unwrap())
+        .build(ctx)
+        .unwrap();
+    let app = app.handle().clone();
+    tauri::async_runtime::block_on(async {
+        podman(&app, "podman:local").await;
+        let run = std::env::var("XDG_RUNTIME_DIR").unwrap();
+        wait_for("the local service to end", || {
+            let left = std::fs::read_dir(&run)
+                .unwrap()
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().starts_with("shellport"));
+            async move { !left }
+        })
+        .await;
+        let h = save(&app, |h| {
+            h.username = "root".into();
+            h.port = 2297;
+        });
+        podman(&app, &format!("podman:{}", h.id)).await;
+        let c = get_conn(app.clone(), h.id.clone(), 0).await.unwrap();
+        wait_for("the service on the server to end", || {
+            let c = c.clone();
+            async move {
+                let left = "pgrep -f '[s]ystem service'; ls -d /tmp/shellport-podman.* /run/user/0/shellport-podman.* 2>/dev/null; true";
+                c.exec_capture(left).await.unwrap().is_empty()
+            }
+        })
+        .await;
+    });
+}
+
+async fn wait_for<F: std::future::Future<Output = bool>>(what: &str, mut f: impl FnMut() -> F) {
+    for _ in 0..50 {
+        if f().await {
+            println!("ok: waited for {what}");
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    panic!("timed out waiting for {what}");
+}
+
+/// A channel that collects terminal output as text.
+fn collector() -> (
+    tauri::ipc::Channel<crate::term::TermEvent>,
+    Arc<parking_lot::Mutex<String>>,
+) {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let text = Arc::new(parking_lot::Mutex::new(String::new()));
+    let t = text.clone();
+    let ch = tauri::ipc::Channel::new(move |m| {
+        let tauri::ipc::InvokeResponseBody::Json(j) = m else {
+            return Ok(());
+        };
+        let v: serde_json::Value = serde_json::from_str(&j).unwrap();
+        if let Some(d) = v["data"].as_str() {
+            t.lock()
+                .push_str(&String::from_utf8_lossy(&STANDARD.decode(d).unwrap()));
+        }
+        Ok(())
+    });
+    (ch, text)
+}
+
+async fn podman(app: &AppHandle, endpoint: &str) {
+    use crate::docker::{backend, exec_shell, stream_logs, Action};
+    use crate::docker_admin::{project_action, PruneOptions, PruneTarget};
+    let b = backend(app, endpoint).await.unwrap();
+    let i = b.info(endpoint).await.unwrap();
+    println!("ok: {endpoint}: {} {:?}", i.mode, i.server_version);
+    let find = |l: Vec<crate::docker::ContainerInfo>| l.into_iter().find(|c| c.name == "live");
+    let c = find(b.list(true).await.unwrap()).unwrap();
+    assert_eq!(
+        (c.state.as_str(), c.project.as_deref()),
+        ("running", Some("shop"))
+    );
+    let images = b.images().await.unwrap();
+    assert!(images
+        .iter()
+        .any(|i| i.tags.iter().any(|t| t.contains("alpine"))));
+    assert!(b.inspect(&c.id).await.unwrap()["Config"].is_object());
+    println!("ok: containers and images");
+
+    let (ch, text) = collector();
+    stream_logs(
+        app.clone(),
+        endpoint.into(),
+        c.id.clone(),
+        10,
+        false,
+        false,
+        ch,
+    )
+    .await
+    .unwrap();
+    wait_for("logs", || {
+        let ok = text.lock().contains("hello from live");
+        async move { ok }
+    })
+    .await;
+    let (ch, text) = collector();
+    let id = exec_shell(
+        app.clone(),
+        endpoint.into(),
+        c.id.clone(),
+        None,
+        None,
+        80,
+        24,
+        ch,
+    )
+    .await
+    .unwrap();
+    let term = crate::term::get(app, &id).unwrap();
+    term.write(b"echo sum-$((40+2)); stty size\n")
+        .await
+        .unwrap();
+    wait_for("a shell in the container", || {
+        let t = text.lock();
+        let ok = t.contains("sum-42") && t.contains("24 80");
+        async move { ok }
+    })
+    .await;
+    term.close().await;
+
+    b.action(&c.id, Action::Pause).await.ok(); // rootless needs cgroups v2
+    b.action(&c.id, Action::Unpause).await.ok();
+    assert_eq!(
+        project_action(&b, "shop", Action::Restart).await.unwrap(),
+        1
+    );
+    b.action(&c.id, Action::Stop).await.unwrap();
+    assert_ne!(find(b.list(true).await.unwrap()).unwrap().state, "running");
+    b.action(&c.id, Action::Start).await.unwrap();
+    println!("ok: actions");
+
+    b.volume_create("live-vol").await.unwrap();
+    assert!(b
+        .volumes()
+        .await
+        .unwrap()
+        .iter()
+        .any(|v| v.name == "live-vol"));
+    b.volume_inspect("live-vol").await.unwrap();
+    b.volume_remove("live-vol", false).await.unwrap();
+    b.network_create("live-net", true).await.unwrap();
+    let nets = b.networks().await.unwrap();
+    println!(
+        "networks: {:?}",
+        nets.iter()
+            .map(|n| (&n.name, n.builtin))
+            .collect::<Vec<_>>()
+    );
+    let n = nets.iter().find(|n| n.name == "live-net").unwrap();
+    b.network_inspect(&n.id).await.unwrap();
+    b.network_remove(&n.id).await.unwrap();
+    println!("ok: volumes and networks");
+
+    let df = b.disk_usage().await.unwrap();
+    println!(
+        "ok: disk usage {:?}",
+        df.iter()
+            .map(|r| (&r.kind, r.total, r.size))
+            .collect::<Vec<_>>()
+    );
+    b.action(&c.id, Action::Stop).await.unwrap();
+    for t in [
+        PruneTarget::Containers,
+        PruneTarget::Networks,
+        PruneTarget::Volumes,
+        PruneTarget::System,
+    ] {
+        let o = PruneOptions {
+            all: false,
+            volumes: false,
+        };
+        let r = b.prune(t, o).await.unwrap();
+        println!("ok: prune {t:?}: {} {:?}", r.removed, r.details);
+    }
+    assert!(find(b.list(true).await.unwrap()).is_none());
+    assert!(df.iter().any(|r| r.kind == "Images" && r.total == 1));
+    assert_eq!(b.images().await.unwrap().len(), 1);
+    let all = PruneOptions {
+        all: true,
+        volumes: false,
+    };
+    b.prune(PruneTarget::Images, all).await.unwrap();
+    assert!(b.images().await.unwrap().is_empty());
+    println!("ok: prune all unused images");
+    drop(b);
+    app.state::<AppState>()
+        .dockers
+        .lock()
+        .await
+        .remove(endpoint);
 }
 
 async fn logins(app: &AppHandle) {
