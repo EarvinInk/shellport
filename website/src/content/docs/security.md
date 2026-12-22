@@ -17,9 +17,27 @@ Argon2id (64 MiB, 3 passes) derives the key from your master password; contents 
 
 Remembered vaults store the vault key in your login keyring. Any program running as you can read it while the keyring is unlocked, so leave this off on shared machines.
 
+## Password managers
+
+When a host or database takes its password from a password manager, Shellport stores only where to look and runs the manager's own command-line tool each time it connects. KeePassXC's database password is asked for in Shellport and kept **in memory only**, as is Bitwarden's unlocked session; both are forgotten when the vault locks, and after the auto-lock time without use.
+
+## Copied secrets
+
+A secret copied from the vault goes straight to the clipboard and is cleared after 30 seconds, unless you copied something else since. Clipboard history tools may keep their own copy.
+
 ## Host keys
 
 Host keys are verified against `~/.ssh/known_hosts` (hashed names, wildcards and `@revoked` entries included). New servers show their fingerprint before anything is sent. On a **changed key** Shellport sends no password or key unless you explicitly replace the saved key.
+
+Host certificates are accepted only from an authority you listed as `@cert-authority` for that host, for the right host name and within their dates. Anything else falls back to the ordinary fingerprint check.
+
+## What a server can reach here
+
+Nothing, unless you turn it on for that host: remote forwards, agent forwarding and X11 forwarding are all off by default. With X11, the server gets a one-time cookie, never your display's real one.
+
+## Programs on this computer
+
+ProxyCommand and the command before connecting run without a shell, so a host's name or address can't be read as a command. They are never taken from a hosts file you import, and restoring a backup lists them first.
 
 ## Production guard rails
 

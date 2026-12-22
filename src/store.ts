@@ -54,6 +54,8 @@ interface AppStore {
   setTransfers: (t: TransferView[]) => void;
   upsertTransfer: (t: TransferView) => void;
   transfersOpen: boolean;
+  tunnelsOpen: boolean;
+  setTunnelsOpen: (o: boolean) => void;
   setTransfersOpen: (o: boolean) => void;
   /** Ask an SFTP tab to show a folder (e.g. a favourite picked in the palette). */
   sftpGoto: { hostId: string; path: string; n: number } | null;
@@ -216,6 +218,8 @@ export const useApp = create<AppStore>((set, get) => ({
       return { transfers: next };
     }),
   transfersOpen: false,
+  tunnelsOpen: false,
+  setTunnelsOpen: (tunnelsOpen) => set({ tunnelsOpen }),
   setTransfersOpen: (transfersOpen) => set({ transfersOpen }),
   sftpGoto: null,
   gotoSftp: (hostId, path) => {

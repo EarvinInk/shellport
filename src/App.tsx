@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import clsx from "clsx";
-import { ArrowDownUp, Box, Columns2, Database, History, ScrollText, Search, FolderOpen, PanelLeftClose, PanelLeftOpen, Lock, LockOpen, Play, Plus, Server, Settings as SettingsIcon, ShieldCheck, SquareTerminal, Terminal, X } from "lucide-react";
+import { ArrowDownUp, ArrowLeftRight, Box, Columns2, Database, History, ScrollText, Search, FolderOpen, PanelLeftClose, PanelLeftOpen, Lock, LockOpen, Play, Plus, Server, Settings as SettingsIcon, ShieldCheck, SquareTerminal, Terminal, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AuthPromptDialog, HostKeyDialog, Toasts, UnlockDialog, useAppErrors } from "./components/Dialogs";
 import { DatabasesSidebar } from "./components/DatabasesSidebar";
@@ -10,6 +10,7 @@ import { DbEditor } from "./components/DbEditor";
 import { NotesDialog } from "./components/NotesDialog";
 import { PanesView } from "./components/PanesView";
 import { RunDialog } from "./components/RunDialog";
+import { TunnelsPanel } from "./components/TunnelsPanel";
 import { TransfersPanel, activeTransfers } from "./components/TransfersPanel";
 import type { TransferView } from "./lib/types";
 import { ActivityView } from "./views/ActivityView";
@@ -301,6 +302,7 @@ export default function App() {
             <Plus size={14} />
           </button>
           <div className="flex-1" />
+          <TunnelsButton />
           <TransfersButton />
           <button
             title="Search hosts, tabs and actions (Ctrl+Shift+P)"
@@ -336,6 +338,7 @@ export default function App() {
       <CommandPalette />
       <RunDialog />
       <TransfersPanel />
+      <TunnelsPanel />
       <VariablesPrompt />
       <Toasts />
     </div>
@@ -378,6 +381,24 @@ function RailButton({ title, active, onClick, children }: { title: string; activ
       )}
     >
       {children}
+    </button>
+  );
+}
+
+/** Opens the Tunnels panel; shown once there is a forward to see. */
+function TunnelsButton() {
+  const n = useApp((s) => s.forwards.length);
+  const any = useApp((s) => s.hosts.some((h) => h.forwards.length > 0));
+  if (!any && !n) return null;
+  return (
+    <button
+      title="Tunnels"
+      aria-label="Open tunnels"
+      className="mb-1 mr-1 flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs text-fg-muted hover:bg-surface-3 hover:text-fg cursor-pointer"
+      onClick={() => useApp.getState().setTunnelsOpen(true)}
+    >
+      <ArrowLeftRight size={13} className={n ? "text-accent" : ""} />
+      {n > 0 ? `${n} tunnel${n === 1 ? "" : "s"}` : "Tunnels"}
     </button>
   );
 }

@@ -2,6 +2,7 @@
 //! tunnel, then the engine's driver.
 
 use super::{registry, ConnectParams, DbSession};
+use crate::ssh::tunnels::{self, Target, Tunnel, TunnelKind};
 use crate::state::AppState;
 use crate::store::databases::DbProfile;
 use anyhow::{anyhow, Context, Result};
@@ -29,7 +30,13 @@ pub fn tunnel_task_id(session_id: &str) -> String {
 
 /// Read the password while holding the vault lock only briefly. The error
 /// text matches the SSH one so the UI shows its unlock prompt.
-fn resolve_password(state: &AppState, db: &DbProfile) -> Result<Option<Zeroizing<String>>> {
+async fn resolve_password(app: &AppHandle, db: &DbProfile) -> Result<Option<Zeroizing<String>>> {
+    if let Some(s) = &db.password_source {
+        return crate::secret_source::fetch(app, s, &db.name)
+            .await
+            .map(Some);
+    }
+    let state = app.state::<AppState>();
     let Some(id) = db.password_secret_id.as_deref() else {
         return Ok(None);
     };
@@ -52,7 +59,7 @@ pub async fn open(
     session_id: &str,
 ) -> Result<(Arc<dyn DbSession>, Option<String>)> {
     let state = app.state::<AppState>();
-    let password = resolve_password(&state, db)?;
+    let password = resolve_password(app, db).await?;
     let (connect_host, connect_port, tunnel) = match &db.via_host_id {
         Some(host_id) => {
             // Connect first so SSH auth problems are reported as such.
@@ -80,15 +87,22 @@ pub async fn open(
             }
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
             let port = listener.local_addr()?.port();
-            let h = crate::ssh::spawn_forward_loop(
-                app.clone(),
-                host_id.clone(),
-                listener,
-                db.host.clone(),
-                db.port,
-            );
             let task = tunnel_task_id(session_id);
-            state.add_task(task.clone(), h.abort_handle());
+            let mut tunnel = Tunnel::new(
+                host_id,
+                TunnelKind::Database,
+                &db.id,
+                port,
+                (&db.host, db.port),
+            );
+            tunnel.name = Some(db.name.clone());
+            tunnels::spawn_forward_loop(
+                app.clone(),
+                task.clone(),
+                listener,
+                Target::Fixed(db.host.clone(), db.port),
+                tunnel,
+            );
             ("127.0.0.1".to_string(), port, Some(task))
         }
         None => (db.host.clone(), db.port, None),

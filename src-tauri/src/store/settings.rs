@@ -28,6 +28,8 @@ pub struct Settings {
     pub background_notices: bool,
     /// Command for "Open in my editor" (e.g. `code --wait`); empty uses the desktop's default app.
     pub external_editor: String,
+    /// Tray icon to start and stop saved port forwards (when there are any).
+    pub tray_icon: bool,
 }
 
 impl Default for Settings {
@@ -48,6 +50,7 @@ impl Default for Settings {
             paste_guard: "production".into(),
             background_notices: true,
             external_editor: String::new(),
+            tray_icon: true,
         }
     }
 }

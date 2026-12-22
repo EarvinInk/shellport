@@ -6,7 +6,25 @@ All notable changes to Shellport are listed here. Versions follow [semantic vers
 
 ### Added
 - Releases include a `SHA256SUMS` file to verify downloads.
+- **Tunnels view**: every running port forward and database tunnel in one list, with throughput, uptime, open connections and the last error. Start and stop saved forwards there, from the palette, or from a tray icon (shown once a host has a forward; can be turned off in Settings).
+- **Remote forwards** (`ssh -R`), which come back by themselves after a dropped connection, and **SOCKS5 proxies** (`ssh -D`), besides local forwards.
+- Ctrl+click an address with a port in a terminal to **open a tunnel** to it.
+- **Routes**: reach a host through a SOCKS5 proxy or a ProxyCommand (also read from and written to `~/.ssh/config`), besides a jump host. An optional **command before connecting**, such as a VPN check, stops the connection when it fails and shows why. Neither uses a shell.
+- **OpenSSH certificates**: user certificates (found next to the key file, or chosen per host) and host certificates (`@cert-authority` in `known_hosts`).
+- **FIDO2 security keys** (`ed25519-sk`, `ecdsa-sk`) through ssh-agent.
+- **Agent forwarding** and **X11 forwarding** per host, off by default, each with a warning about what it lets the server do.
+- **Set up key login** in the host editor: makes a key in the vault, adds it to the server, checks that it works and only then switches the host to it. Key files other users can read are pointed out and fixed in one click.
+- **Passwords from a password manager**: read a host or database password, or a key's passphrase, from the system keyring, `pass`, KeePassXC, Bitwarden or 1Password each time you connect.
+- **Algorithm presets** per host: Secure, Compatible (for old routers and appliances) or a custom choice with risk labels. When a server has no algorithm in common, the message says what it offers.
 - The licenses of all third-party software included in Shellport are listed in `THIRD_PARTY_LICENSES.md`, installed with the app and attached to each release.
+
+### Changed
+- Stopping a port forward also closes the connections open through it.
+- Copied vault secrets go straight to the clipboard without passing through the window, and are cleared after 30 seconds only if they are still there.
+- Hosts files (JSON or CSV) never carry commands to run, password manager entries, or agent and X11 forwarding. Restoring a backup lists the programs its hosts would run on this computer.
+
+### Security
+- Channels opened by a server towards this computer are refused unless you turned on the matching feature for that host.
 
 ## [0.2.1] - 2026-11-11
 

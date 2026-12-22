@@ -1,5 +1,9 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
+  AlgorithmCatalog,
+  KeyFileInfo,
+  SecretSource,
+  TunnelView,
   BackupRestored,
   BackupSummary,
   ActivityEntry,
@@ -65,6 +69,13 @@ export const api = {
   secretSave: (input: SecretInput) => invoke<SecretMeta>("secret_save", { input }),
   secretDelete: (id: string) => invoke<void>("secret_delete", { id }),
   secretReveal: (id: string) => invoke<{ value: string; passphrase?: string | null }>("secret_reveal", { id }),
+  /** Copies in the backend and wipes the clipboard later; returns after how many seconds. */
+  secretCopy: (id: string) => invoke<number>("secret_copy", { id }),
+  secretSourceTest: (source: SecretSource) => invoke<void>("secret_source_test", { source }),
+  keySetup: (hostId: string) => invoke<Host>("key_setup", { hostId }),
+  keyFileInfo: (path: string) => invoke<KeyFileInfo>("key_file_info", { path }),
+  keyFileFix: (path: string) => invoke<KeyFileInfo>("key_file_fix", { path }),
+  algorithmCatalog: () => invoke<AlgorithmCatalog>("algorithm_catalog"),
   secretPublicKey: (id: string) => invoke<string>("secret_public_key", { id }),
   secretGenerateKey: (name: string) => invoke<SecretMeta>("secret_generate_key", { name }),
 
@@ -86,6 +97,9 @@ export const api = {
   forwardStop: (hostId: string, forwardId: string) => invoke<boolean>("forward_stop", { hostId, forwardId }),
   sshConfigPreview: (path?: string) => invoke<SshConfigEntry[]>("ssh_config_preview", { path }),
   sshConfigImport: (aliases: string[], path?: string) => invoke<number>("ssh_config_import", { aliases, path }),
+  tunnelsList: () => invoke<TunnelView[]>("tunnels_list"),
+  tunnelOpen: (hostId: string, host: string, port: number) => invoke<number>("tunnel_open", { hostId, host, port }),
+  tunnelStop: (id: string) => invoke<boolean>("tunnel_stop", { id }),
   forwardStart: (hostId: string, forwardId: string) => invoke<string>("forward_start", { hostId, forwardId }),
   taskCancel: (taskId: string) => invoke<boolean>("task_cancel", { taskId }),
   tasksActive: () => invoke<string[]>("tasks_active"),

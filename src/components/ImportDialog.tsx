@@ -138,7 +138,7 @@ export function ImportDialog() {
               <th>Alias</th>
               <th>Target</th>
               <th>Key</th>
-              <th>Jump</th>
+              <th>Route</th>
             </tr>
           </thead>
           <tbody>
@@ -166,7 +166,9 @@ export function ImportDialog() {
                   {e.port && e.port !== 22 ? `:${e.port}` : ""}
                 </td>
                 <td className="max-w-40 truncate text-fg-muted">{e.identityFile ?? "agent"}</td>
-                <td className="text-fg-muted">{e.proxyJump ?? ""}</td>
+                <td className="max-w-48 truncate text-fg-muted" title={e.proxyCommand ? `Runs on this computer: ${e.proxyCommand}` : undefined}>
+                  {e.proxyJump ?? e.proxyCommand ?? ""}
+                </td>
               </tr>
             ))}
           </tbody>

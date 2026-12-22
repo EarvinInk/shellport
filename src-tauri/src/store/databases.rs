@@ -37,6 +37,9 @@ pub struct DbProfile {
     /// Vault secret holding the password.
     #[serde(default)]
     pub password_secret_id: Option<String>,
+    /// Read the password from a password manager instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_source: Option<crate::secret_source::SecretSource>,
     /// Reach the server through this saved SSH host.
     #[serde(default)]
     pub via_host_id: Option<String>,
@@ -114,6 +117,9 @@ impl DbStore {
     }
 
     pub fn upsert(&mut self, mut db: DbProfile) -> Result<DbProfile> {
+        if let Some(p) = &db.password_source {
+            p.validate()?;
+        }
         if db.host.trim().is_empty() {
             bail!("host is required");
         }
@@ -205,6 +211,7 @@ mod tests {
             database: "app".into(),
             username: "app".into(),
             password_secret_id: None,
+            password_source: None,
             via_host_id: Some("h1".into()),
             ssl_mode: SslMode::Prefer,
             safety: Safety::Confirm,

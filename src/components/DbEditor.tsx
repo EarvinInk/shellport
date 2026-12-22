@@ -5,6 +5,7 @@ import { DB_ENGINES, SSL_LABELS } from "../lib/dbEngines";
 import { api, errMsg } from "../lib/ipc";
 import type { DbEngine, DbProfile, DbSafety, DbUrl, SslMode } from "../lib/types";
 import { useApp } from "../store";
+import { newSource, SecretSourceFields } from "./SecretSourceFields";
 import { Button, Checkbox, Field, Input, Modal, Select } from "./ui";
 
 const blank = (): DbProfile => ({
@@ -17,6 +18,7 @@ const blank = (): DbProfile => ({
   database: "",
   username: "",
   passwordSecretId: null,
+  passwordSource: null,
   viaHostId: null,
   sslMode: "prefer",
   safety: "confirm",
@@ -267,8 +269,11 @@ export function DbEditor() {
               <Input value={d.username} onChange={(e) => set("username", e.target.value)} placeholder={engine.usernamePlaceholder} />
             </Field>
           </div>
-          <div className="mt-4">
-            {needsVault ? (
+          <div className="mt-4 space-y-4">
+            <Checkbox label="Get the password from a password manager" checked={!!d.passwordSource} onChange={(v) => setD((p) => ({ ...p, passwordSource: v ? newSource() : null, passwordSecretId: null }))} />
+            {d.passwordSource ? (
+              <SecretSourceFields value={d.passwordSource} onChange={(s) => set("passwordSource", s)} />
+            ) : needsVault ? (
               <div className="flex items-center gap-3 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2.5 text-sm text-warn">
                 <Lock size={15} /> <span className="flex-1">
                   {inlinePw
