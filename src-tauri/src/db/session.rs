@@ -51,6 +51,79 @@ async fn resolve_password(app: &AppHandle, db: &DbProfile) -> Result<Option<Zero
     Ok(Some(Zeroizing::new(vault.get(id)?.value.clone())))
 }
 
+/// Largest file database fetched from a server.
+const MAX_COPY: u64 = 1 << 30;
+
+/// Fetch a file database and its journal into a private folder. The file may
+/// be in use, so it is fetched again if it changed meanwhile.
+async fn fetch_copy(app: &AppHandle, host_id: &str, path: &str) -> Result<tempfile::TempDir> {
+    // SFTP starts in the home folder.
+    let path = path.strip_prefix("~/").unwrap_or(path);
+    let sftp = crate::sftp::session(app, host_id).await?;
+    let stamp = || async {
+        let mut v = Vec::new();
+        for ext in ["", "-wal", "-journal"] {
+            let m = sftp.metadata(format!("{path}{ext}")).await.ok();
+            v.push(m.map(|m| (m.size.unwrap_or(0), m.mtime)));
+        }
+        v
+    };
+    for _ in 0..3 {
+        let before = stamp().await;
+        let Some((size, _)) = before[0] else {
+            return Err(anyhow!("there is no readable file at {path} on the server"));
+        };
+        if size > MAX_COPY {
+            return Err(anyhow!(
+                "{path} is larger than 1 GB. Shellport opens SQLite files on a server by copying them; use sqlite3 in a terminal for one this big"
+            ));
+        }
+        let dir = tempfile::Builder::new().prefix("shellport-db-").tempdir()?;
+        for (ext, m) in ["", "-wal", "-journal"].iter().zip(&before) {
+            if m.is_none_or(|(size, _)| size == 0 && !ext.is_empty()) {
+                continue;
+            }
+            let mut from = sftp.open(format!("{path}{ext}")).await?;
+            let mut to = tokio::fs::File::create(dir.path().join(format!("copy.db{ext}"))).await?;
+            tokio::io::copy(&mut from, &mut to).await?;
+            tokio::io::AsyncWriteExt::flush(&mut to).await?;
+        }
+        if stamp().await == before {
+            return Ok(dir);
+        }
+    }
+    Err(anyhow!(
+        "{path} keeps changing while it is being copied; try again when the server is less busy"
+    ))
+}
+
+async fn open_file(app: &AppHandle, db: &DbProfile) -> Result<Arc<dyn DbSession>> {
+    let (path, temp) = match &db.via_host_id {
+        Some(h) => {
+            let dir = fetch_copy(app, h, &db.database)
+                .await
+                .with_context(|| format!("fetching {}", db.database))?;
+            let p = dir.path().join("copy.db").to_string_lossy().into_owned();
+            (p, Some(dir))
+        }
+        None => (db.database.clone(), None),
+    };
+    registry::driver(db.engine)
+        .connect(ConnectParams {
+            host: String::new(),
+            connect_host: String::new(),
+            connect_port: 0,
+            database: path,
+            username: String::new(),
+            password: None,
+            ssl_mode: super::SslMode::Disable,
+            options: db.options.clone(),
+            read_only: db.read_only(),
+            temp,
+        })
+        .await
+}
+
 /// Connect a profile. Returns the live session and, when tunnelling, the id
 /// of the tunnel task (cancel it when the session closes).
 pub async fn open(
@@ -58,6 +131,9 @@ pub async fn open(
     db: &DbProfile,
     session_id: &str,
 ) -> Result<(Arc<dyn DbSession>, Option<String>)> {
+    if db.engine.is_file() {
+        return Ok((open_file(app, db).await?, None));
+    }
     let state = app.state::<AppState>();
     let password = resolve_password(app, db).await?;
     let (connect_host, connect_port, tunnel) = match &db.via_host_id {
@@ -116,7 +192,8 @@ pub async fn open(
         password,
         ssl_mode: db.ssl_mode,
         options: db.options.clone(),
-        read_only: db.safety == crate::store::databases::Safety::ReadOnly,
+        read_only: db.read_only(),
+        temp: None,
     };
     match registry::driver(db.engine).connect(params).await {
         Ok(s) => Ok((s, tunnel)),

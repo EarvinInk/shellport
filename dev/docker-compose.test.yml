@@ -5,6 +5,7 @@
 #   direct:        127.0.0.1:55432
 #   through SSH:   host "postgres", port 5432 (via the sshd host above)
 #   via PgBouncer (transaction mode, no prepared statements): 127.0.0.1:56432
+# MySQL 8: 127.0.0.1:53306, MariaDB: 127.0.0.1:53307 (same user, password, database)
 services:
   sshd:
     image: lscr.io/linuxserver/openssh-server:latest
@@ -24,7 +25,7 @@ services:
     ports:
       - "127.0.0.1:2222:2222"
   postgres:
-    image: postgres:16-alpine
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
     container_name: shellport-postgres
     environment:
       - POSTGRES_USER=shellport
@@ -51,6 +52,22 @@ services:
       - postgres
     ports:
       - "127.0.0.1:56432:5432"
+  mysql:
+    image: mysql:8.4
+    container_name: shellport-mysql
+    environment: &mysql
+      - MYSQL_RANDOM_ROOT_PASSWORD=yes
+      - MYSQL_USER=shellport
+      - MYSQL_PASSWORD=shellport-test
+      - MYSQL_DATABASE=shellport
+    ports:
+      - "127.0.0.1:53306:3306"
+  mariadb:
+    image: mariadb:11.4
+    container_name: shellport-mariadb
+    environment: *mysql
+    ports:
+      - "127.0.0.1:53307:3306"
   logger:
     image: alpine:3.20
     container_name: shellport-logger

@@ -17,6 +17,8 @@ export interface EngineUi {
   /** Database name used when the field is left empty (shown as placeholder). */
   databasePlaceholder: string;
   usernamePlaceholder: string;
+  /** The database is a file, on this computer or fetched from an SSH host. */
+  file?: boolean;
   /** TLS modes this engine supports; empty hides the TLS setting. */
   sslModes: SslMode[];
   extraFields: EngineField[];
@@ -46,6 +48,27 @@ export const DB_ENGINES: Record<DbEngine, EngineUi> = {
       },
     ],
     sampleQuery: "SELECT now(), current_user, version();",
+  },
+  mysql: {
+    id: "mysql",
+    label: "MySQL / MariaDB",
+    defaultPort: 3306,
+    databasePlaceholder: "optional",
+    usernamePlaceholder: "root",
+    sslModes: ["disable", "prefer", "require", "verify-full"],
+    extraFields: [],
+    sampleQuery: "SELECT now(), current_user(), version();",
+  },
+  sqlite: {
+    id: "sqlite",
+    label: "SQLite",
+    defaultPort: 0,
+    file: true,
+    databasePlaceholder: "",
+    usernamePlaceholder: "",
+    sslModes: [],
+    extraFields: [],
+    sampleQuery: "SELECT name, type FROM sqlite_master;",
   },
 };
 

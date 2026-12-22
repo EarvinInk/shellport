@@ -52,6 +52,8 @@ Mark a host as a **production server** and Shellport adds a confirmation whereve
 
 - Passwords are kept in the vault, never in `databases.json`.
 - An SSH tunnel uses a random local port that only Shellport uses, and closes with the tab.
+- Row edits are shown as SQL before they run, and are saved all together or not at all.
+- A SQLite file on a server is copied to a private temporary folder that is deleted when you disconnect; the original is never written to.
 - *Read-only* asks the server to refuse writes for the session. For a hard guarantee, also connect with a database role that can only read.
 - After a dropped connection, Shellport reconnects but never re-runs your last query, because it might have been a write.
 

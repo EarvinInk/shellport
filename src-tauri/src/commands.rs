@@ -340,7 +340,7 @@ pub async fn hosts_status(state: State<'_, AppState>) -> CmdResult<Vec<HostStatu
         .collect())
 }
 
-/// Fill a database connection from a `postgres://` URL.
+/// Fill a database connection from a connection URL.
 #[tauri::command]
 pub fn db_parse_url(url: String) -> CmdResult<crate::store::address::DbUrl> {
     Ok(crate::store::address::parse_db_url(&url)?)
@@ -795,7 +795,7 @@ pub async fn db_query(
 ) -> CmdResult<QueryOutcome> {
     let (s, safety, profile_id) = crate::db::session::get(&state, &session_id).await?;
     if safety == Safety::Confirm && !confirmed {
-        let risks = crate::db::risk::classify(&sql);
+        let risks = crate::db::risk::classify(&sql, s.engine());
         if !risks.is_empty() {
             return Ok(QueryOutcome::NeedsConfirmation { risks });
         }
@@ -805,35 +805,186 @@ pub async fn db_query(
         .query(&sql, row_limit.clamp(1, DB_MAX_ROWS))
         .await
         .map_err(|e| crate::db::session::map_lost(s.as_ref(), e));
-    // Query history (M2.5): what ran, when, how long, how many rows.
-    let name = state
-        .dbs
-        .lock()
-        .get(&profile_id)
-        .map(|d| d.name)
-        .unwrap_or_default();
-    let mut entry = crate::activity::ActivityEntry::new(
-        crate::activity::ActivityKind::Query,
-        name,
+    log_query(
+        &state,
+        profile_id,
         &sql,
-        res.is_ok(),
-    );
-    entry.db_id = Some(profile_id);
-    entry.duration_ms = Some(started.elapsed().as_millis() as u64);
-    match &res {
-        Ok(o) => {
-            entry.count = o.results.last().map(|r| {
+        started,
+        res.as_ref().map(|o| {
+            o.results.last().map(|r| {
                 if r.columns.is_empty() {
                     r.rows_affected.unwrap_or(0)
                 } else {
                     r.rows.len() as u64
                 }
             })
-        }
+        }),
+    );
+    Ok(QueryOutcome::Done { output: res? })
+}
+
+/// Query history (M2.5): what ran, when, how long, how many rows.
+fn log_query(
+    state: &AppState,
+    db_id: String,
+    sql: &str,
+    started: std::time::Instant,
+    res: Result<Option<u64>, &anyhow::Error>,
+) {
+    let name = state
+        .dbs
+        .lock()
+        .get(&db_id)
+        .map(|d| d.name)
+        .unwrap_or_default();
+    let mut entry = crate::activity::ActivityEntry::new(
+        crate::activity::ActivityKind::Query,
+        name,
+        sql,
+        res.is_ok(),
+    );
+    entry.db_id = Some(db_id);
+    entry.duration_ms = Some(started.elapsed().as_millis() as u64);
+    match res {
+        Ok(n) => entry.count = n,
         Err(e) => entry.message = Some(format!("{e:#}")),
     }
     state.activity.add(entry);
-    Ok(QueryOutcome::Done { output: res? })
+}
+
+/// Table and column names for autocomplete.
+#[tauri::command]
+pub async fn db_completions(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> CmdResult<crate::db::Completions> {
+    let (s, _, _) = crate::db::session::get(&state, &session_id).await?;
+    Ok(s.completions()
+        .await
+        .map_err(|e| crate::db::session::map_lost(s.as_ref(), e))?)
+}
+
+/// The CREATE statement of a table, view or function.
+#[tauri::command]
+pub async fn db_definition(
+    state: State<'_, AppState>,
+    session_id: String,
+    path: Vec<String>,
+) -> CmdResult<String> {
+    let (s, _, _) = crate::db::session::get(&state, &session_id).await?;
+    Ok(s.definition(&path)
+        .await
+        .map_err(|e| crate::db::session::map_lost(s.as_ref(), e))?)
+}
+
+#[tauri::command]
+pub async fn db_explain(
+    state: State<'_, AppState>,
+    session_id: String,
+    sql: String,
+    analyze: bool,
+) -> CmdResult<crate::db::plan::Plan> {
+    let (s, _, _) = crate::db::session::get(&state, &session_id).await?;
+    Ok(s.explain(&sql, analyze)
+        .await
+        .map_err(|e| crate::db::session::map_lost(s.as_ref(), e))?)
+}
+
+#[tauri::command]
+pub async fn db_table_info(
+    state: State<'_, AppState>,
+    session_id: String,
+    schema: String,
+    table: String,
+) -> CmdResult<crate::db::edit::TableInfo> {
+    let (s, _, _) = crate::db::session::get(&state, &session_id).await?;
+    Ok(s.table_info(&schema, &table)
+        .await
+        .map_err(|e| crate::db::session::map_lost(s.as_ref(), e))?)
+}
+
+/// Save edited rows (M6.5). Without `confirmed` nothing runs and the
+/// statements come back for review; read-only connections refuse both.
+#[tauri::command]
+pub async fn db_edit_rows(
+    state: State<'_, AppState>,
+    session_id: String,
+    schema: String,
+    table: String,
+    edits: Vec<crate::db::edit::RowEdit>,
+    confirmed: bool,
+) -> CmdResult<Vec<String>> {
+    let (s, safety, profile_id) = crate::db::session::get(&state, &session_id).await?;
+    if safety == Safety::ReadOnly {
+        return Err(anyhow!("this connection is read-only, so rows can't be changed").into());
+    }
+    let lost = |e| crate::db::session::map_lost(s.as_ref(), e);
+    // Looked up again here: the keys decide which rows are touched.
+    let info = s.table_info(&schema, &table).await.map_err(lost)?;
+    let stmts = s.style().await.map_err(lost)?.statements(&info, &edits)?;
+    if !confirmed || stmts.is_empty() {
+        return Ok(stmts);
+    }
+    let started = std::time::Instant::now();
+    let res = crate::db::edit::apply(s.as_ref(), &stmts)
+        .await
+        .map_err(lost);
+    log_query(
+        &state,
+        profile_id,
+        &format!("{};", stmts.join(";\n")),
+        started,
+        res.as_ref().map(|_| Some(stmts.len() as u64)),
+    );
+    res?;
+    Ok(stmts)
+}
+
+/// Pick a SQLite file on this computer.
+#[tauri::command]
+pub async fn db_pick_file(app: AppHandle) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title("Open a SQLite database")
+        .add_filter("SQLite database", &["db", "sqlite", "sqlite3", "db3"])
+        .add_filter("All files", &["*"])
+        .pick_file(move |p| {
+            let _ = tx.send(p);
+        });
+    let picked = rx.await.ok().flatten().and_then(|p| p.into_path().ok());
+    Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+}
+
+/// Ask where to save exported rows, then write them. Returns the path, or
+/// None when the user cancelled.
+#[tauri::command]
+pub async fn db_export(
+    app: AppHandle,
+    file_name: String,
+    text: String,
+) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let ext = file_name.rsplit('.').next().unwrap_or("txt").to_string();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title("Export rows")
+        .add_filter(ext.to_uppercase(), &[ext.as_str()])
+        .set_file_name(file_name.replace('/', "_"))
+        .save_file(move |p| {
+            let _ = tx.send(p);
+        });
+    let Some(picked) = rx.await.ok().flatten() else {
+        return Ok(None);
+    };
+    let path = picked
+        .into_path()
+        .map_err(|e| anyhow!("unsupported file location: {e}"))?;
+    // Query results can be private: only the user may read the file.
+    crate::paths::write_private(&path, text.as_bytes())?;
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]

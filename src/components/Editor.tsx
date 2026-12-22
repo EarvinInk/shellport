@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import type { DbCompletions } from "../lib/types";
 
 /** What callers can do with an open editor. */
 export interface EditorHandle {
@@ -24,6 +25,10 @@ export interface EditorProps {
   autoFocus?: boolean;
   /** Soft-wrap long lines. */
   wrap?: boolean;
+  /** Alt+Z. */
+  onToggleWrap?: () => void;
+  /** SQL only: the dialect, and names to suggest while typing. */
+  sql?: { dialect: "postgres" | "mysql" | "mariadb" | "sqlite"; names: DbCompletions | null };
   className?: string;
 }
 

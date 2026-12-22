@@ -43,7 +43,7 @@ pnpm tauri dev
 
 ### Test servers
 
-`dev/docker-compose.test.yml` starts disposable SSH, PostgreSQL and PgBouncer targets. See *Test servers and project layout* at the end of the [README](README.md#build-from-source) for ports, credentials and the live tests that use them.
+`dev/docker-compose.test.yml` starts disposable SSH, PostgreSQL, PgBouncer, MySQL and MariaDB targets; `dev/live-db-test.sh` runs the database tests against them and cleans up. See *Test servers and project layout* at the end of the [README](README.md#build-from-source) for ports, credentials and the live tests that use them.
 
 > **Keep your real data safe while testing.** Point test runs at a separate config folder with `SHELLPORT_CONFIG_DIR=/path/to/test-config pnpm tauri dev`, so your own hosts and vault (in `~/.config/shellport/`) aren't touched.
 

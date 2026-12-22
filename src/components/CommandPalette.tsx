@@ -49,7 +49,7 @@ registerPaletteSource("core", () => {
   items.push(
     app("local", "New local terminal", <Terminal size={I} />, () => s.openTab({ kind: "local", title: "Local" }), "shell"),
     app("newhost", "New host", <Plus size={I} />, () => s.setHostEditor("new"), "add server ssh"),
-    app("newdb", "New database connection", <Plus size={I} />, () => s.setDbEditor("new"), "add postgres"),
+    app("newdb", "New database connection", <Plus size={I} />, () => s.setDbEditor("new"), "add postgres mysql mariadb sqlite"),
     app("import", "Import hosts", <FileUp size={I} />, () => s.setImportOpen(true), "ssh config csv json"),
     app("exportjson", "Export hosts as JSON", <FileDown size={I} />, () => api.hostsExport("json").then((p) => p && s.toast(`Exported to ${p}`, "success")).catch(s.error)),
     app("exportcsv", "Export hosts as CSV", <FileDown size={I} />, () => api.hostsExport("csv").then((p) => p && s.toast(`Exported to ${p}`, "success")).catch(s.error)),

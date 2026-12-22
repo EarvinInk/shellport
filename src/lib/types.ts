@@ -429,7 +429,7 @@ export interface NetworkInfo {
 // ---------- databases ----------
 
 /** Must match `db::DbEngine` in the backend. */
-export type DbEngine = "postgres";
+export type DbEngine = "postgres" | "mysql" | "sqlite";
 
 export type SslMode = "disable" | "prefer" | "require" | "verify-full";
 
@@ -490,6 +490,68 @@ export interface StatementResult {
   rows: Cell[][];
   rowsAffected?: number | null;
   truncated: boolean;
+  /** The table behind the rows when they can be edited, with the table column behind each result column. */
+  source?: { schema: string; table: string; columns: (string | null)[] } | null;
+}
+
+export interface DbTableColumn {
+  name: string;
+  typeName: string;
+  primaryKey: boolean;
+  nullable: boolean;
+  default?: string | null;
+  generated: boolean;
+  numeric: boolean;
+  binary: boolean;
+}
+
+export interface DbTableInfo {
+  schema: string;
+  table: string;
+  columns: DbTableColumn[];
+  /** Why rows can't be edited, if they can't. */
+  locked?: string | null;
+}
+
+/** `value: null` is NULL. */
+export interface DbNewValue {
+  column: string;
+  value: string | null;
+}
+
+export interface DbKeyPart {
+  column: string;
+  value: Cell;
+}
+
+export type DbRowEdit = { kind: "update"; key: DbKeyPart[]; set: DbNewValue[] } | { kind: "insert"; set: DbNewValue[] } | { kind: "delete"; key: DbKeyPart[] };
+
+export interface DbCompletions {
+  defaultSchema: string;
+  tables: { schema: string; name: string; columns: string[] }[];
+}
+
+export interface PlanNode {
+  title: string;
+  detail?: string | null;
+  rowsEstimated?: number | null;
+  rowsActual?: number | null;
+  loops?: number | null;
+  cost?: number | null;
+  timeMs?: number | null;
+  /** This step's own part of the whole plan, 0 to 1. */
+  share?: number | null;
+  warning?: string | null;
+  extra: [string, string][];
+  children: PlanNode[];
+}
+
+export interface QueryPlan {
+  nodes: PlanNode[];
+  basis: "time" | "cost" | "none";
+  planningMs?: number | null;
+  executionMs?: number | null;
+  raw: string;
 }
 
 export interface QueryOutput {
@@ -516,6 +578,7 @@ export interface DbConnected {
 }
 
 export interface DbUrl {
+  engine?: DbEngine | null;
   host: string;
   port?: number | null;
   database: string;

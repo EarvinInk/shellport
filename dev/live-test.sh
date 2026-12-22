@@ -1,6 +1,6 @@
 #!/bin/sh
 # End-to-end test of connections (tunnels, routes, certificates, agent, X11,
-# key setup, password managers) against a disposable OpenSSH container.
+# key setup, password managers, SQLite over SFTP) against a disposable OpenSSH container.
 # Needs docker, ssh-keygen, pass, gpg, nc and python3-cryptography. Uses a
 # temporary HOME, config folder, ssh-agent and key ring; yours aren't touched.
 set -eu
@@ -59,6 +59,7 @@ AllowTcpForwarding yes
 AllowAgentForwarding yes
 X11Forwarding yes
 XAuthLocation /usr/bin/xauth
+Subsystem sftp internal-sftp
 C
 cat >"$D/srv/old.conf" <<C
 Port 23

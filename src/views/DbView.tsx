@@ -1,11 +1,10 @@
 import clsx from "clsx";
 import {
-  ArrowDown,
-  ArrowUp,
   ChevronDown,
   ChevronRight,
   Columns3,
   Copy,
+  Gauge,
   Database,
   Eye,
   Folder,
@@ -24,15 +23,20 @@ import {
   Square,
   Table2,
   Unplug,
+  WrapText,
   X,
 } from "lucide-react";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, Empty, IconButton, Modal, ProdBadge, Select, TextArea } from "../components/ui";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Button, Empty, IconButton, Modal, ProdBadge, Select } from "../components/ui";
 import { Editor, type EditorHandle } from "../components/Editor";
+import { ContextMenu } from "../components/ContextMenu";
+import { PlanView } from "../components/PlanView";
+import { plural, ResultPane } from "../components/ResultPane";
 import { DB_ENGINES } from "../lib/dbEngines";
+import { clamp, startDrag } from "../lib/drag";
 import { api, errMsg } from "../lib/ipc";
-import type { ActivityEntry, Cell, DbConnected, QueryOutput, QueryRisk, SchemaNode, StatementResult, TxState } from "../lib/types";
+import type { ActivityEntry, DbCompletions, DbConnected, QueryOutput, QueryPlan, QueryRisk, SchemaNode, TxState } from "../lib/types";
 import { setCloseGuard, useApp } from "../store";
 import { when } from "./ActivityView";
 
@@ -57,28 +61,6 @@ function writeStr(key: string, v: string) {
 function readNum(key: string, fallback: number): number {
   const n = Number(readStr(key));
   return Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-
-/** Drag helper: calls `onMove` with the pointer delta since mousedown. */
-function startDrag(e: React.MouseEvent, cursor: string, onMove: (dx: number, dy: number) => void, onEnd?: () => void) {
-  e.preventDefault();
-  const x0 = e.clientX;
-  const y0 = e.clientY;
-  const prev = document.body.style.cursor;
-  document.body.style.cursor = cursor;
-  document.body.style.userSelect = "none";
-  const move = (ev: MouseEvent) => onMove(ev.clientX - x0, ev.clientY - y0);
-  const up = () => {
-    window.removeEventListener("mousemove", move);
-    window.removeEventListener("mouseup", up);
-    document.body.style.cursor = prev;
-    document.body.style.userSelect = "";
-    onEnd?.();
-  };
-  window.addEventListener("mousemove", move);
-  window.addEventListener("mouseup", up);
 }
 
 // ---------- the view ----------
@@ -118,13 +100,23 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
   const [filter, setFilter] = useState("");
   const [menu, setMenu] = useState<MenuState | null>(null);
   const editorRef = useRef<EditorHandle>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
+  const [plan, setPlan] = useState<QueryPlan | null>(null);
+  const [names, setNames] = useState<DbCompletions | null>(null);
+  const [wrap, setWrap] = useState(() => readStr("shellport.db.wrap") === "1");
+  const [definition, setDefinition] = useState<{ name: string; sql: string } | null>(null);
+  /** Unsaved row edits in the results. */
+  const [dirty, setDirty] = useState(0);
+  const dirtyRef = useRef(0);
+  dirtyRef.current = dirty;
+  /** The query behind the results, to load them again after saving edits. */
+  const lastRun = useRef<{ sql: string; n: number }>({ sql: "", n: 0 });
 
   // Layout: tree width/visibility and editor height, remembered for all DB tabs.
   const [treeOpen, setTreeOpen] = useState(() => readStr("shellport.db.treeOpen") !== "0");
   const [treeW, setTreeW] = useState(() => clamp(readNum("shellport.db.treeWidth", 256), 180, 520));
   const [editorH, setEditorH] = useState(() => readNum("shellport.db.editorHeight", 200));
   const mainRef = useRef<HTMLDivElement>(null);
+  useEffect(() => writeStr("shellport.db.wrap", wrap ? "1" : "0"), [wrap]);
   useEffect(() => writeStr("shellport.db.treeOpen", treeOpen ? "1" : "0"), [treeOpen]);
 
   /** Track this tab in the sidebar's "connected" indicator. */
@@ -180,6 +172,17 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
     };
   }, [connect, setLive]);
 
+  // Names for autocomplete; without them the editor still offers keywords.
+  const sessionId = conn?.sessionId;
+  const loadNames = useCallback(() => {
+    if (sessionId) api.dbCompletions(sessionId).then((n) => sessionRef.current === sessionId && setNames(n)).catch(() => {});
+  }, [sessionId]);
+  useEffect(loadNames, [loadNames]);
+  const editorSql = useMemo(
+    () => ({ dialect: conn?.engine === "mysql" && /mariadb/i.test(conn.serverVersion) ? ("mariadb" as const) : (profile?.engine ?? "postgres"), names }),
+    [conn, profile?.engine, names],
+  );
+
   // Waiting on the vault: reconnect as soon as it is unlocked.
   useEffect(() => {
     if (vaultUnlocked && connErr && /unlock the vault/i.test(connErr)) connect();
@@ -195,23 +198,37 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
     if (active && conn) editorRef.current?.focus();
   }, [active, conn]);
 
-  // Open transactions: count them for the sidebar and guard closing the tab.
+  // Open transactions show in the sidebar.
   useEffect(() => {
     if (tx === "idle") return;
     dbTxAdd(dbId, 1);
+    return () => dbTxAdd(dbId, -1);
+  }, [tx, dbId, dbTxAdd]);
+
+  // Ask before closing the tab loses anything.
+  const unsaved = dirty > 0;
+  useEffect(() => {
+    if (tx === "idle" && !unsaved) return;
+    const what = [tx !== "idle" && "rolls back its open transaction", unsaved && "drops the row changes you haven't saved"].filter(Boolean).join(" and ");
     setCloseGuard(tabId, () =>
-      ask("This tab has an open transaction. Closing it rolls back the uncommitted changes.", {
-        title: "Close and roll back?",
+      ask(`Closing this tab ${what}.`, {
+        title: tx === "idle" ? "Close without saving?" : "Close and roll back?",
         kind: "warning",
-        okLabel: "Close and roll back",
+        okLabel: tx === "idle" ? "Close without saving" : "Close and roll back",
         cancelLabel: "Keep tab open",
       }),
     );
-    return () => {
-      dbTxAdd(dbId, -1);
-      setCloseGuard(tabId, null);
-    };
-  }, [tx, dbId, tabId, dbTxAdd]);
+    return () => setCloseGuard(tabId, null);
+  }, [tx, unsaved, tabId]);
+
+  /** True when there is nothing unsaved in the results, or the user lets it go. */
+  const mayReplaceResults = async (doing = "Running another query") =>
+    dirtyRef.current === 0 ||
+    (await ask(`The results have ${plural(dirtyRef.current, "unsaved row change")}. ${doing} drops them.`, {
+      title: "Discard changes?",
+      kind: "warning",
+      okLabel: "Discard",
+    }));
 
   /** Reconnect, asking first when that would roll back an open transaction. */
   const reconnect = async () => {
@@ -238,9 +255,10 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
     if (!conn || running) return;
     const selected = editorRef.current?.selection() ?? "";
     const toRun = (text ?? (selected || sql)).trim();
-    if (!toRun) return;
+    if (!toRun || !(await mayReplaceResults())) return;
     setRunning(true);
     setQueryErr(null);
+    setPlan(null);
     setLostNotice(null);
     try {
       const res = await api.dbQuery(conn.sessionId, toRun, rowLimit, confirmed);
@@ -250,8 +268,10 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
       }
       const out = res.output;
       autoReconnectedRef.current = false;
+      lastRun.current = { sql: toRun, n: lastRun.current.n + 1 };
       setOutput(out);
       setTx(out.tx);
+      if (/\b(create|alter|drop|rename)\b/i.test(toRun)) loadNames();
       // Show the last statement that returned rows, else the last one.
       const withRows = out.results.map((r, i) => (r.columns.length ? i : -1)).filter((i) => i >= 0);
       setResultIdx(withRows.length ? withRows[withRows.length - 1] : Math.max(0, out.results.length - 1));
@@ -280,12 +300,35 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
     }
   };
 
+  /** Show how the server would run the query; `analyze` runs it to measure. */
+  const explain = async (analyze: boolean) => {
+    if (!conn || running) return;
+    const text = (editorRef.current?.selection() || sql).trim();
+    if (!text) return;
+    setRunning(true);
+    setQueryErr(null);
+    try {
+      setPlan(await api.dbExplain(conn.sessionId, text, analyze));
+    } catch (e) {
+      setPlan(null);
+      setQueryErr(errMsg(e));
+      api.dbTxState(conn.sessionId).then(setTx).catch(() => {});
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const showDefinition = (n: SchemaNode) => {
+    if (conn) api.dbDefinition(conn.sessionId, n.path).then((text) => setDefinition({ name: n.name, sql: text }), error);
+  };
+
   const cancel = () => {
     if (conn) api.dbCancel(conn.sessionId).catch(error);
   };
 
-  const preview = (n: SchemaNode) => {
-    if (!n.previewSql) return;
+  const preview = async (n: SchemaNode) => {
+    if (!n.previewSql || !(await mayReplaceResults())) return;
+    dirtyRef.current = 0;
     setSql(n.previewSql);
     run(n.previewSql);
   };
@@ -398,6 +441,7 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
           <Button size="sm" onClick={cancel} disabled={!running || !conn} title="Cancel the running query">
             <Square size={12} /> Cancel
           </Button>
+          <ExplainButton disabled={!conn || running} canMeasure={profile.engine !== "sqlite"} onExplain={explain} />
           <QueryHistory dbId={dbId} onPick={(q) => (setSql(q), editorRef.current?.focus())} />
           <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-fg-muted">
             Row limit
@@ -409,6 +453,9 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
               ))}
             </Select>
           </label>
+          <IconButton title={`${wrap ? "Don't wrap" : "Wrap"} long lines (Alt+Z)`} aria-pressed={wrap} className={clsx(wrap && "text-accent")} onClick={() => setWrap(!wrap)}>
+            <WrapText size={14} />
+          </IconButton>
           {tx !== "idle" && conn && (
             <div
               className={clsx(
@@ -431,8 +478,11 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
           <div className="flex-1" />
           {conn?.production && <ProdBadge />}
           {conn?.safety === "read-only" && (
-            <span className="flex shrink-0 items-center gap-1 rounded bg-surface-3 px-1.5 py-0.5 text-[11px] text-fg-muted" title="This connection refuses writes">
-              <Lock size={11} /> Read-only
+            <span
+              className="flex shrink-0 items-center gap-1 rounded bg-surface-3 px-1.5 py-0.5 text-[11px] text-fg-muted"
+              title={engine?.file && profile.viaHostId ? "A copy of the file on the server, made when you connected. Reconnect to fetch it again." : "This connection refuses writes"}
+            >
+              <Lock size={11} /> {engine?.file && profile.viaHostId ? "Read-only copy" : "Read-only"}
             </span>
           )}
           <span className={clsx("flex min-w-0 items-center gap-1.5 truncate text-xs", conn ? "text-fg-subtle" : "text-fg-muted")}>
@@ -459,6 +509,9 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
                 value={sql}
                 onChange={setSql}
                 language="sql"
+                sql={editorSql}
+                wrap={wrap}
+                onToggleWrap={() => setWrap((w) => !w)}
                 onRun={() => run()}
                 placeholder="Write SQL. Ctrl+Enter runs it (or just the selection)."
                 className="min-w-0 flex-1"
@@ -482,12 +535,12 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
               onDoubleClick={() => setEditorH(200)}
             />
             <div className="flex min-h-0 flex-1 flex-col">
-              {output && output.results.length > 1 && (
+              {!plan && output && output.results.length > 1 && (
                 <div className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-border px-1 pt-1">
                   {output.results.map((r, i) => (
                     <button
                       key={i}
-                      onClick={() => setResultIdx(i)}
+                      onClick={async () => i !== resultIdx && (await mayReplaceResults("Switching to another result")) && setResultIdx(i)}
                       className={clsx("rounded-t-md px-2.5 py-1 text-xs cursor-pointer", i === resultIdx ? "bg-surface-3 text-fg" : "text-fg-muted hover:bg-surface-2")}
                     >
                       {i + 1}. {r.columns.length ? `${r.rows.length}${r.truncated ? "+" : ""} rows` : `${r.rowsAffected ?? 0} affected`}
@@ -511,24 +564,40 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
                   </IconButton>
                 </div>
               )}
-              <div ref={resultsRef} className="min-h-0 flex-1 overflow-auto">
-                {running && !output && (
-                  <div className="flex h-full items-center justify-center gap-2 text-sm text-fg-subtle">
-                    <Loader2 size={14} className="animate-spin" /> Running…
-                  </div>
-                )}
-                {queryErr && <pre className="m-3 whitespace-pre-wrap break-words rounded-md border border-danger/30 bg-danger/10 p-3 font-mono text-xs text-danger">{queryErr}</pre>}
-                {current && <ResultGrid key={`${resultIdx}:${output?.elapsedMs}`} r={current} scrollRef={resultsRef} />}
-                {!output && !queryErr && !running && conn && (
+              {queryErr && <pre className="m-3 max-h-64 shrink-0 select-text overflow-auto whitespace-pre-wrap break-words rounded-md border border-danger/30 bg-danger/10 p-3 font-mono text-xs text-danger">{queryErr}</pre>}
+              {plan && <PlanView plan={plan} onClose={() => setPlan(null)} />}
+              {output && current ? (
+                // Stays in place under a plan, so unsaved row changes survive it.
+                <div className={clsx("min-h-0 flex-1 flex-col", plan ? "hidden" : "flex")}>
+                  <ResultPane
+                    key={`${lastRun.current.n}:${resultIdx}`}
+                    conn={conn}
+                    dbName={profile.name}
+                    out={output}
+                    result={current}
+                    running={running}
+                    onDirty={setDirty}
+                    onSaved={() => {
+                      dirtyRef.current = 0;
+                      run(lastRun.current.sql, true);
+                    }}
+                  />
+                </div>
+              ) : plan ? null : running ? (
+                <div className="flex flex-1 items-center justify-center gap-2 text-sm text-fg-subtle">
+                  <Loader2 size={14} className="animate-spin" /> Running…
+                </div>
+              ) : (
+                !queryErr &&
+                conn && (
                   <Empty icon={<Play size={28} />} title="Run a query">
                     <span className="block">
                       <Kbd>Ctrl</Kbd>+<Kbd>Enter</Kbd> runs the editor, or just the selected text.
                     </span>
                     <span className="mt-1 block">Double-click a table to preview it; right-click for more.</span>
                   </Empty>
-                )}
-              </div>
-              {output && <StatusBar out={output} r={current} running={running} />}
+                )
+              )}
             </div>
           </>
         )}
@@ -573,6 +642,31 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
         </Modal>
       )}
 
+      {definition && (
+        <Modal
+          title={definition.name}
+          onClose={() => setDefinition(null)}
+          width="max-w-3xl"
+          footer={
+            <>
+              <Button
+                onClick={() => {
+                  insert(definition.sql);
+                  setDefinition(null);
+                }}
+              >
+                Insert into editor
+              </Button>
+              <Button variant="primary" onClick={() => navigator.clipboard.writeText(definition.sql).then(() => toast("CREATE statement copied"))}>
+                <Copy size={14} /> Copy
+              </Button>
+            </>
+          }
+        >
+          <Editor value={definition.sql} language="sql" readOnly wrap className="h-96 rounded-md border border-border" />
+        </Modal>
+      )}
+
       {menu && (
         <ContextMenu
           x={menu.x}
@@ -580,6 +674,7 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
           onClose={() => setMenu(null)}
           items={[
             ...(menu.node.previewSql ? [{ label: "Preview rows", action: () => preview(menu.node) }] : []),
+            ...(/^(table|view|function|procedure)$/.test(menu.node.kind) ? [{ label: "Show CREATE statement", action: () => showDefinition(menu.node) }] : []),
             { label: "Insert into editor", action: () => insert(menu.node.insertText || menu.node.name) },
             {
               label: "Copy name",
@@ -593,10 +688,6 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
       )}
     </div>
   );
-}
-
-function plural(n: number, word: string) {
-  return `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 }
 
 function Kbd({ children }: { children: React.ReactNode }) {
@@ -646,350 +737,6 @@ function ConnectionError({
         </div>
       </div>
     </div>
-  );
-}
-
-function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: { label: string; action: () => void }[]; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ x, y });
-  useEffect(() => {
-    // Keep the menu inside the window.
-    const r = ref.current?.getBoundingClientRect();
-    if (r) setPos({ x: Math.min(x, window.innerWidth - r.width - 8), y: Math.min(y, window.innerHeight - r.height - 8) });
-    ref.current?.querySelector("button")?.focus();
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent && e.key !== "Escape") return;
-      if (e instanceof MouseEvent && ref.current?.contains(e.target as Node)) return;
-      onClose();
-    };
-    window.addEventListener("mousedown", close, true);
-    window.addEventListener("keydown", close, true);
-    window.addEventListener("blur", onClose);
-    return () => {
-      window.removeEventListener("mousedown", close, true);
-      window.removeEventListener("keydown", close, true);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [x, y, onClose]);
-  return (
-    <div ref={ref} role="menu" className="fixed z-50 min-w-44 rounded-lg border border-border bg-surface-2 p-1 shadow-2xl" style={{ left: pos.x, top: pos.y }}>
-      {items.map((it) => (
-        <button
-          key={it.label}
-          role="menuitem"
-          className="flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs text-fg hover:bg-surface-4 focus:bg-surface-4 focus:outline-none cursor-pointer"
-          onClick={() => {
-            onClose();
-            it.action();
-          }}
-          onKeyDown={(e) => {
-            const sib = e.key === "ArrowDown" ? e.currentTarget.nextElementSibling : e.key === "ArrowUp" ? e.currentTarget.previousElementSibling : null;
-            if (sib instanceof HTMLElement) {
-              e.preventDefault();
-              sib.focus();
-            }
-          }}
-        >
-          {it.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function StatusBar({ out, r, running }: { out: QueryOutput; r?: StatementResult; running: boolean }) {
-  const toast = useApp((s) => s.toast);
-  const copyAll = () => {
-    if (!r) return;
-    const lines = [r.columns.map((c) => c.name).join("\t"), ...r.rows.map((row) => row.map(cellText).join("\t"))];
-    navigator.clipboard.writeText(lines.join("\n")).then(() => toast(`Copied ${r.rows.length} rows`));
-  };
-  return (
-    <div className="flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface-1 px-3 text-xs text-fg-muted">
-      {running && <Loader2 size={12} className="animate-spin" />}
-      {r && (r.columns.length ? <span>{plural(r.rows.length, "row")}</span> : <span>{plural(r.rowsAffected ?? 0, "row")} affected</span>)}
-      {r?.truncated && <span className="text-warn">Stopped at the row limit; more rows exist</span>}
-      <span>{out.elapsedMs} ms</span>
-      {out.notices.length > 0 && (
-        <span className="truncate text-accent" title={out.notices.join("\n")}>
-          {out.notices[out.notices.length - 1]}
-          {out.notices.length > 1 ? ` (+${out.notices.length - 1})` : ""}
-        </span>
-      )}
-      <div className="flex-1" />
-      {r && r.columns.length > 0 && (
-        <button className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-3 hover:text-fg cursor-pointer" onClick={copyAll} title="Copy as tab-separated text">
-          <Copy size={12} /> Copy TSV
-        </button>
-      )}
-    </div>
-  );
-}
-
-// ---------- result grid ----------
-
-function cellText(c: Cell): string {
-  switch (c.t) {
-    case "null":
-      return "";
-    case "bool":
-      return c.v ? "true" : "false";
-    default:
-      return String(c.v);
-  }
-}
-
-function CellView({ c }: { c: Cell }) {
-  switch (c.t) {
-    case "null":
-      return <span className="italic text-fg-subtle">NULL</span>;
-    case "bool":
-      return <span className={c.v ? "text-ok" : "text-fg-muted"}>{c.v ? "true" : "false"}</span>;
-    case "json":
-      return <span className="text-accent">{c.v}</span>;
-    default:
-      return <>{String(c.v)}</>;
-  }
-}
-
-/** Type names whose text values are numbers (e.g. Postgres numeric/money). */
-const NUMERIC_TYPE = /^(numeric|decimal|money|int\d?|float\d?|oid)$/;
-
-function compareCells(a: Cell, b: Cell, numeric: boolean): number {
-  if (a.t === "null" || b.t === "null") return a.t === b.t ? 0 : a.t === "null" ? 1 : -1;
-  if (numeric || (typeof (a as { v: unknown }).v === "number" && typeof (b as { v: unknown }).v === "number")) {
-    const x = Number((a as { v: unknown }).v);
-    const y = Number((b as { v: unknown }).v);
-    if (!Number.isNaN(x) && !Number.isNaN(y)) return x - y;
-  }
-  return cellText(a).localeCompare(cellText(b), undefined, { numeric: true });
-}
-
-/** Text that reads as a number (for results that arrive untyped, e.g. behind a pooler). */
-const NUMBER_TEXT = /^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
-/** Rows drawn beyond the visible area on each side. */
-const OVERSCAN = 30;
-
-function ResultGrid({ r, scrollRef }: { r: StatementResult; scrollRef: React.RefObject<HTMLDivElement | null> }) {
-  const toast = useApp((s) => s.toast);
-  const [sel, setSel] = useState<[number, number] | null>(null);
-  const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
-  const [widths, setWidths] = useState<Record<number, number>>({});
-  const [viewing, setViewing] = useState<{ row: number; col: number } | null>(null);
-  const tableRef = useRef<HTMLTableElement>(null);
-  const theadRef = useRef<HTMLTableSectionElement>(null);
-  // Only the rows in view are drawn; spacers stand in for the rest.
-  const [view, setView] = useState({ top: 0, height: 800 });
-  const [rowH, setRowH] = useState(22);
-
-  const numeric = useMemo(
-    () =>
-      r.columns.map((c, i) => {
-        if (NUMERIC_TYPE.test(c.typeName) || r.rows.some((row) => row[i]?.t === "int" || row[i]?.t === "float")) return true;
-        if (c.typeName) return false;
-        const sample = r.rows.slice(0, 200).map((row) => row[i]).filter((x) => x && x.t !== "null");
-        return sample.length > 0 && sample.every((x) => x.t === "text" && NUMBER_TEXT.test(x.v));
-      }),
-    [r],
-  );
-  /** Starting column widths from the header and a sample of rows, so columns don't jump while scrolling. */
-  const autoCh = useMemo(
-    () =>
-      r.columns.map((c, i) => {
-        let w = c.name.length + (c.typeName ? c.typeName.length + 2 : 0) + 3;
-        for (const row of r.rows.slice(0, 300)) w = Math.max(w, cellText(row[i]).length + 2);
-        return clamp(w, 5, 50);
-      }),
-    [r],
-  );
-
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const update = () => setView({ top: el.scrollTop, height: el.clientHeight });
-    update();
-    el.addEventListener("scroll", update, { passive: true });
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => {
-      el.removeEventListener("scroll", update);
-      ro.disconnect();
-    };
-  }, [scrollRef]);
-
-  // Measure the real row height once rows are on screen.
-  useLayoutEffect(() => {
-    const tr = tableRef.current?.querySelector<HTMLElement>("tr[data-row]");
-    if (tr && tr.offsetHeight && tr.offsetHeight !== rowH) setRowH(tr.offsetHeight);
-  });
-  /** Display order → row index. */
-  const order = useMemo(() => {
-    const idx = r.rows.map((_, i) => i);
-    if (sort) idx.sort((a, b) => sort.dir * compareCells(r.rows[a][sort.col], r.rows[b][sort.col], numeric[sort.col]));
-    return idx;
-  }, [r, sort, numeric]);
-
-  // Keep the selected cell in view: rows by scroll position (they may not be
-  // drawn yet), columns by the browser once the row is drawn.
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!sel || !el) return;
-    const headH = theadRef.current?.offsetHeight ?? 26;
-    const top = sel[0] * rowH;
-    if (top < el.scrollTop) el.scrollTop = top;
-    else if (top + rowH + headH > el.scrollTop + el.clientHeight) el.scrollTop = top + rowH + headH - el.clientHeight;
-    requestAnimationFrame(() => tableRef.current?.querySelector(`[data-cell="${sel[0]}:${sel[1]}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }));
-  }, [sel, rowH, scrollRef]);
-
-  if (!r.columns.length) return <Empty title="Statement done">{plural(r.rowsAffected ?? 0, "row")} affected</Empty>;
-
-  const cellAt = (dr: number, c: number) => r.rows[order[dr]][c];
-  const widthStyle = (i: number) => (widths[i] ? { width: widths[i], minWidth: widths[i], maxWidth: widths[i] } : { minWidth: `${autoCh[i]}ch` });
-  const headH = theadRef.current?.offsetHeight ?? 26;
-  const first = Math.max(0, Math.floor((view.top - headH) / rowH) - OVERSCAN);
-  const last = Math.min(order.length, Math.ceil((view.top + view.height) / rowH) + OVERSCAN);
-
-  return (
-    <>
-      <table
-        ref={tableRef}
-        className="select-none border-separate border-spacing-0 font-mono text-xs outline-none"
-        tabIndex={0}
-        aria-label="Query results"
-        onKeyDown={(e) => {
-          if (!r.rows.length) return;
-          const [row, col] = sel ?? [0, 0];
-          const move = (dr: number, dc: number) => {
-            e.preventDefault();
-            setSel([clamp(row + dr, 0, r.rows.length - 1), clamp(col + dc, 0, r.columns.length - 1)]);
-          };
-          if (!sel && e.key.startsWith("Arrow")) return move(0, 0);
-          if (e.key === "ArrowDown") move(1, 0);
-          else if (e.key === "ArrowUp") move(-1, 0);
-          else if (e.key === "ArrowRight") move(0, 1);
-          else if (e.key === "ArrowLeft") move(0, -1);
-          else if (e.key === "PageDown") move(20, 0);
-          else if (e.key === "PageUp") move(-20, 0);
-          else if (e.key === "Home") move(e.ctrlKey ? -row : 0, -col);
-          else if (e.key === "End") move(e.ctrlKey ? r.rows.length : 0, r.columns.length);
-          else if (e.key === "Enter" && sel) {
-            e.preventDefault();
-            setViewing({ row: order[sel[0]], col: sel[1] });
-          } else if ((e.ctrlKey || e.metaKey) && e.key === "c" && sel) {
-            e.preventDefault();
-            navigator.clipboard.writeText(cellText(cellAt(sel[0], sel[1]))).then(() => toast("Cell copied"));
-          }
-        }}
-      >
-        <thead ref={theadRef} className="sticky top-0 z-10">
-          <tr>
-            <th className="border-b border-r border-border bg-surface-2 px-2 py-1 text-right font-normal text-fg-subtle">#</th>
-            {r.columns.map((c, i) => (
-              <th
-                key={i}
-                style={widthStyle(i)}
-                className="group/th relative cursor-pointer select-none border-b border-r border-border bg-surface-2 px-2 py-1 text-left font-semibold whitespace-nowrap hover:bg-surface-3"
-                title={`${c.name}${c.typeName ? ` (${c.typeName})` : ""}. Click to sort`}
-                onClick={() => setSort((s) => (s?.col !== i ? { col: i, dir: 1 } : s.dir === 1 ? { col: i, dir: -1 } : null))}
-                aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
-              >
-                <span className="flex items-center gap-1 overflow-hidden">
-                  <span className="truncate">{c.name}</span>
-                  {c.typeName && <span className="truncate font-normal text-fg-subtle">{c.typeName}</span>}
-                  {sort?.col === i && (sort.dir === 1 ? <ArrowUp size={11} className="shrink-0 text-accent" /> : <ArrowDown size={11} className="shrink-0 text-accent" />)}
-                </span>
-                <span
-                  className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize hover:bg-accent/40"
-                  title="Drag to resize; double-click to reset"
-                  onClick={(e) => e.stopPropagation()}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    setWidths(({ [i]: _, ...rest }) => rest);
-                  }}
-                  onMouseDown={(e) => {
-                    e.stopPropagation();
-                    const w0 = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect().width;
-                    startDrag(e, "col-resize", (dx) => setWidths((w) => ({ ...w, [i]: clamp(w0 + dx, 48, 1200) })));
-                  }}
-                />
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {first > 0 && <tr aria-hidden style={{ height: first * rowH }} />}
-          {order.slice(first, last).map((ri, k) => {
-            const dr = first + k;
-            return (
-            <tr key={ri} data-row className="hover:bg-surface-2">
-              <td className="border-b border-r border-border px-2 py-0.5 text-right text-fg-subtle">{dr + 1}</td>
-              {r.rows[ri].map((c, ci) => (
-                <td
-                  key={ci}
-                  data-cell={`${dr}:${ci}`}
-                  style={widthStyle(ci)}
-                  onClick={() => setSel([dr, ci])}
-                  onDoubleClick={() => setViewing({ row: ri, col: ci })}
-                  title={c.t === "null" ? undefined : "Double-click or Enter to view the full value"}
-                  className={clsx(
-                    "truncate border-b border-r border-border px-2 py-0.5 whitespace-nowrap",
-                    !widths[ci] && "max-w-96",
-                    numeric[ci] && "text-right",
-                    sel?.[0] === dr && sel?.[1] === ci && "bg-accent/20 outline outline-1 -outline-offset-1 outline-accent",
-                  )}
-                >
-                  <CellView c={c} />
-                </td>
-              ))}
-            </tr>
-            );
-          })}
-          {last < order.length && <tr aria-hidden style={{ height: (order.length - last) * rowH }} />}
-        </tbody>
-      </table>
-      {viewing && (
-        <ValueViewer
-          column={r.columns[viewing.col]}
-          cell={r.rows[viewing.row][viewing.col]}
-          onClose={() => {
-            setViewing(null);
-            tableRef.current?.focus();
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-function ValueViewer({ column, cell, onClose }: { column: { name: string; typeName: string }; cell: Cell; onClose: () => void }) {
-  const toast = useApp((s) => s.toast);
-  let text = cellText(cell);
-  if (cell.t === "json") {
-    try {
-      text = JSON.stringify(JSON.parse(text), null, 2);
-    } catch {
-      /* not valid JSON: show as is */
-    }
-  }
-  return (
-    <Modal
-      title={`${column.name}${column.typeName ? ` · ${column.typeName}` : ""}`}
-      onClose={onClose}
-      width="max-w-2xl"
-      footer={
-        <>
-          <span className="mr-auto text-xs text-fg-subtle">{cell.t === "null" ? "NULL" : `${text.length.toLocaleString()} characters`}</span>
-          <Button onClick={() => navigator.clipboard.writeText(text).then(() => toast("Value copied"))} disabled={cell.t === "null"}>
-            <Copy size={14} /> Copy
-          </Button>
-          <Button variant="primary" onClick={onClose}>
-            Close
-          </Button>
-        </>
-      }
-    >
-      {cell.t === "null" ? <div className="text-sm italic text-fg-subtle">NULL</div> : <TextArea readOnly value={text} rows={Math.min(20, Math.max(4, text.split("\n").length))} className="text-xs" />}
-    </Modal>
   );
 }
 
@@ -1105,6 +852,42 @@ function TreeNode({ n, depth }: { n: SchemaNode; depth: number }) {
       </div>
       {open && <TreeLevel path={n.path} depth={depth + 1} />}
     </>
+  );
+}
+
+/** Explain, with the measured variant in a small menu. */
+function ExplainButton({ disabled, canMeasure, onExplain }: { disabled: boolean; canMeasure: boolean; onExplain: (analyze: boolean) => void }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  return (
+    <div className="flex shrink-0 items-center">
+      <Button size="sm" variant="ghost" onClick={() => onExplain(false)} disabled={disabled} title="Show how the server would run the query, without running it">
+        <Gauge size={13} /> Explain
+      </Button>
+      {canMeasure && (
+        <IconButton
+          title="More ways to explain"
+          className="h-7 w-5"
+          disabled={disabled}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setAt({ x: r.left - 70, y: r.bottom + 4 });
+          }}
+        >
+          <ChevronDown size={12} />
+        </IconButton>
+      )}
+      {at && (
+        <ContextMenu
+          x={at.x}
+          y={at.y}
+          onClose={() => setAt(null)}
+          items={[
+            { label: "Explain (doesn't run the query)", action: () => onExplain(false) },
+            { label: "Explain and measure (runs it)", action: () => onExplain(true) },
+          ]}
+        />
+      )}
+    </div>
   );
 }
 
