@@ -343,6 +343,8 @@ pub struct SshConn {
     pub handle: Handle<Client>,
     pub host: Host,
     shared: Arc<Shared>,
+    /// Program names on the server's PATH, once asked for.
+    pub commands: tokio::sync::OnceCell<Vec<String>>,
     /// Keeps the jump connection alive for as long as this one lives.
     _jump: Option<Arc<SshConn>>,
 }
@@ -369,27 +371,49 @@ impl SshConn {
     pub async fn exec_capture(&self, cmd: &str) -> Result<String> {
         let mut ch = self.handle.channel_open_session().await?;
         ch.exec(true, cmd).await?;
-        let mut out = Vec::new();
-        let mut err = Vec::new();
-        let mut code = None;
-        while let Some(msg) = ch.wait().await {
-            match msg {
-                russh::ChannelMsg::Data { data } => out.extend_from_slice(&data),
-                russh::ChannelMsg::ExtendedData { data, .. } => err.extend_from_slice(&data),
-                russh::ChannelMsg::ExitStatus { exit_status } => code = Some(exit_status),
-                russh::ChannelMsg::Close => break,
-                _ => {}
-            }
+        let (out, err, code) = collect(&mut ch).await;
+        if code != 0 {
+            bail!("`{cmd}` failed ({code}): {}", err.trim());
         }
-        if code.unwrap_or(0) != 0 {
+        Ok(out)
+    }
+
+    /// Run a POSIX shell script, whatever the login shell is, giving up after
+    /// `limit`.
+    pub async fn exec_script(&self, script: &str, limit: Duration) -> Result<String> {
+        let run = async {
+            let mut ch = self.handle.channel_open_session().await?;
+            ch.exec(true, crate::monitor::sh_command(script)).await?;
+            anyhow::Ok(collect(&mut ch).await)
+        };
+        let (out, err, code) = tokio::time::timeout(limit, run)
+            .await
+            .map_err(|_| anyhow!("{} took too long to answer", self.host.name))??;
+        if code != 0 {
             bail!(
-                "`{cmd}` failed ({}): {}",
-                code.unwrap_or(0),
-                String::from_utf8_lossy(&err).trim()
+                "{} answered with an error ({code}): {}",
+                self.host.name,
+                err.trim()
             );
         }
-        Ok(String::from_utf8_lossy(&out).into_owned())
+        Ok(out)
     }
+}
+
+/// Everything a command prints, and its exit code.
+async fn collect(ch: &mut Channel<Msg>) -> (String, String, u32) {
+    let (mut out, mut err, mut code) = (Vec::new(), Vec::new(), 0);
+    while let Some(msg) = ch.wait().await {
+        match msg {
+            russh::ChannelMsg::Data { data } => out.extend_from_slice(&data),
+            russh::ChannelMsg::ExtendedData { data, .. } => err.extend_from_slice(&data),
+            russh::ChannelMsg::ExitStatus { exit_status } => code = exit_status,
+            russh::ChannelMsg::Close => break,
+            _ => {}
+        }
+    }
+    let text = |v: Vec<u8>| String::from_utf8_lossy(&v).into_owned();
+    (text(out), text(err), code)
 }
 
 /// Credentials gathered before connecting so the vault lock is never held
@@ -987,6 +1011,7 @@ pub(crate) fn connect_with(
             handle,
             host,
             shared,
+            commands: Default::default(),
             _jump: jump,
         }))
     })
@@ -1078,7 +1103,11 @@ async fn get_conn_inner(app: AppHandle, host_id: String, depth: u8) -> Result<Ar
 
 pub async fn disconnect(state: &AppState, host_id: &str) {
     state.sftp.lock().await.remove(host_id);
-    state.dockers.lock().await.remove(host_id);
+    {
+        let mut d = state.dockers.lock().await;
+        d.remove(host_id);
+        d.remove(&format!("{}{host_id}", crate::docker::PODMAN));
+    }
     if let Some(c) = state.conns.lock().await.remove(host_id) {
         let _ = c
             .handle

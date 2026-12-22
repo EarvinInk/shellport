@@ -3,6 +3,7 @@ import { Boxes, Container, Database, Download, Eraser, FileText, HardDrive, Info
 import { useCallback, useEffect, useState } from "react";
 import { TerminalView } from "../components/TerminalView";
 import { Badge, Button, Checkbox, Empty, Field, IconButton, Input, Modal, Select } from "../components/ui";
+import { parseEndpoint } from "../lib/endpoint";
 import { api, formatBytes } from "../lib/ipc";
 import type { NetworkInfo, PruneResult, PruneTarget, UsageRow, VolumeInfo } from "../lib/types";
 import { useApp } from "../store";
@@ -71,6 +72,7 @@ export function SystemPanel({ endpoint, active }: { endpoint: string; active: bo
     }
   };
 
+  const podman = parseEndpoint(endpoint).engine === "podman";
   const totalReclaim = rows?.reduce((a, r) => a + (r.reclaimable ?? 0), 0) ?? 0;
 
   return (
@@ -112,7 +114,7 @@ export function SystemPanel({ endpoint, active }: { endpoint: string; active: bo
       <section>
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-fg-subtle">Clean up</h3>
         <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-          {PRUNES.map((p) => (
+          {PRUNES.filter((p) => !podman || p.target !== "build_cache").map((p) => (
             <div key={p.target} className="flex items-center gap-4 bg-surface-1 px-4 py-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface-3 text-fg-muted">{p.icon}</div>
               <div className="min-w-0 flex-1">
@@ -136,7 +138,7 @@ export function SystemPanel({ endpoint, active }: { endpoint: string; active: bo
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium">System prune</div>
-              <div className="text-xs text-fg-subtle">Stopped containers, unused networks, dangling images and build cache in one go.</div>
+              <div className="text-xs text-fg-subtle">Stopped containers, unused networks, dangling images{podman ? "" : " and build cache"} in one go.</div>
             </div>
             <Button
               variant="danger"
@@ -169,7 +171,7 @@ export function SystemPanel({ endpoint, active }: { endpoint: string; active: bo
           }
         >
           <div className="space-y-3 text-sm">
-            <p>This permanently removes the selected Docker objects on this endpoint. It cannot be undone.</p>
+            <p>This permanently removes the selected objects on this endpoint. It cannot be undone.</p>
             {confirm.allLabel && <Checkbox label={confirm.allLabel} checked={all} onChange={setAll} />}
             {confirm.target === "system" && <Checkbox label="Also remove unused volumes (data loss!)" checked={withVolumes} onChange={setWithVolumes} />}
           </div>
@@ -338,7 +340,7 @@ export function VolumesPanel({ endpoint, active, filter }: { endpoint: string; a
         >
           <p className="text-sm leading-relaxed">
             Delete volume <b className="break-all">{confirm.name}</b> and all of its data?
-            {confirm.usedBy.length > 0 && <span className="text-warn"> It is used by {confirm.usedBy.join(", ")}; Docker will refuse while those containers exist.</span>}
+            {confirm.usedBy.length > 0 && <span className="text-warn"> It is used by {confirm.usedBy.join(", ")}; it can't be removed while those containers exist.</span>}
           </p>
         </Modal>
       )}

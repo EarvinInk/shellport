@@ -51,6 +51,8 @@ Terminals, file transfers, containers, databases and an encrypted secrets vault,
 - **Two-factor (keyboard-interactive) logins**, e.g. one-time codes.
 - **Jump hosts (ProxyJump), SOCKS5 proxies and ProxyCommand**: reach private servers through a bastion or proxy, with an optional check (such as "is the VPN up?") before connecting.
 - **Tunnels**: local, remote and SOCKS5 forwards (`ssh -L`, `-R`, `-D`) and database tunnels in one list with live traffic; start and stop them there, from the palette or from the tray.
+- **System monitor** beside a terminal: CPU, memory, disks, network, processes and connections, read only while the panel is open and with nothing to install on the server.
+- **Command suggestions** per host (off by default): program names found on the server and your saved commands, with a short description. Tab fills in the name; nothing runs until you press Enter.
 - **Agent and X11 forwarding** per host (off by default), and **algorithm presets** for old or strict servers.
 - **Import from `~/.ssh/config`** (including `Include`, `Host *` defaults, `ProxyJump` and `ProxyCommand`), and keep those hosts **in sync both ways**: edits in the file show up in Shellport, and edits in Shellport change only that host's lines, keeping your comments and other settings.
 - **Import and export hosts as CSV or JSON** (no secrets in the file).
@@ -81,11 +83,12 @@ Terminals, file transfers, containers, databases and an encrypted secrets vault,
 - **Drag and drop** files from your desktop file manager to upload.
 - Create folders, rename, change permissions (chmod), and delete on the server.
 
-### Docker, local or over SSH
+### Docker and Podman, local or over SSH
 
 <img src="docs/screenshots/docker.png" alt="Docker view listing the containers of a Compose project with ports and actions" width="900">
 
 - Manage the **local Docker engine** or **any SSH host** (no Docker port needs to be exposed).
+- **Podman** works the same way, locally and over SSH, without setting up its API service.
 - Containers **grouped by Compose project**; start, stop, restart, pause, kill and remove, or open a shell inside a container.
 - **Live logs** for one container or **all containers of a project, merged and colour-coded**:
 
@@ -226,6 +229,12 @@ Connections:
 - The tray icon needs a desktop that shows tray icons (GNOME needs the AppIndicator extension).
 - Hosts behind a proxy show no up/down dot.
 
+Servers and containers:
+
+- The system monitor and command suggestions need a Linux server with an ordinary shell. Program names in the connections list need `ss` on the server and show only for your own processes unless you sign in as root.
+- Podman shows the containers of the user you sign in as. Containers run by root need a root login. Over SSH, the server must allow forwarding to Unix sockets (OpenSSH does by default).
+- Command suggestions follow common shell prompts (ending in `$`, `#`, `%`, `>` or `❯`); with an unusual prompt they may not appear.
+
 Files and transfers:
 
 - The built-in editor opens text files up to 5 MB; larger or binary files can be downloaded or opened in your own editor (up to 200 MB).
@@ -286,6 +295,8 @@ src-tauri/src/
   known_hosts.rs  known_hosts verification
   term.rs         local PTY / SSH shell / docker exec sessions
   sftp.rs         file browsing and transfers
+  monitor.rs      system monitor readings, program names for suggestions
+  podman.rs       starts and reaches Podman's API
   docker*.rs      local + remote Docker (socket tunnel or CLI fallback)
   commands.rs     the command surface the UI calls
 src/              React UI (views/, components/, lib/ipc.ts)

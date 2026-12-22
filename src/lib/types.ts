@@ -126,10 +126,29 @@ export interface Host {
   favoritePaths?: string[];
   /** Watch terminal output for ZModem (rz/sz) transfers. */
   zmodem?: boolean;
+  /** Suggest command names while typing. */
+  suggestCommands?: boolean;
   /** Kept in sync with this `Host` entry in ~/.ssh/config. */
   sshConfigAlias?: string | null;
   /** Save terminal output to log files. */
   logTerminal?: boolean;
+}
+
+/** One reading of a server; counters grow since boot. */
+export interface MonitorSample {
+  uptime: number;
+  hostname: string;
+  os: string;
+  kernel: string;
+  load: number[];
+  /** The first is all cores together. */
+  cpus: { total: number; idle: number; iowait: number; steal: number }[];
+  mem: { total: number; available: number; swapTotal: number; swapFree: number };
+  filesystems: { device: string; mount: string; total: number; used: number; available: number }[];
+  disks: { name: string; read: number; written: number }[];
+  nets: { name: string; rx: number; tx: number }[];
+  processes: { pid: number; user: string; name: string; command: string; state: string; ticks: number; memory: number }[] | null;
+  connections: { proto: string; state: string; local: string; peer: string; process: string | null }[] | null;
 }
 
 export interface HostStatus {

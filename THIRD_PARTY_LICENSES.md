@@ -50,6 +50,14 @@ Their source code is available from crates.io:
 - [option-ext 0.2.0](https://crates.io/crates/option-ext/0.2.0)
 - [selectors 0.38.0](https://crates.io/crates/selectors/0.38.0)
 
+## Data
+
+**tldr-pages v2.3** (`src/lib/commandDescriptions.json`): the one-line descriptions shown by command
+suggestions come from [tldr-pages](https://github.com/tldr-pages/tldr), copyright © 2014-present the
+tldr-pages team and contributors, licensed under the
+[Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/).
+Changes: only the first line of each page is used, without formatting, and long lines are shortened.
+
 ## Rust crates
 
 | Package | Version | License |

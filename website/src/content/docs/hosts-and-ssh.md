@@ -11,6 +11,22 @@ order: 10
 - **Hide the sidebar** with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> when you want the whole window for the terminal.
 - Links in terminal output open in your browser only after you confirm, and only `http(s)` links.
 
+## System monitor
+
+Hover a terminal and click the **pulse** icon, or choose **System monitor** in the command palette. A panel beside the terminal shows CPU, memory, disks and network, with **Processes** and **Connections** tabs. With split panes it follows the pane you are working in, and it works for local terminals too.
+
+It reads the server every three seconds over the connection you already have, only while the panel is visible. Nothing is installed on the server. It needs Linux there.
+
+## Command suggestions
+
+Tick **Suggest commands while typing** in a host's settings, and Shellport offers command names as you type at the prompt: programs found on that server and your saved commands, each with a one-line description.
+
+- <kbd>Tab</kbd> fills in the first one. <kbd>↓</kbd> and <kbd>↑</kbd> choose another, and <kbd>Enter</kbd> then fills it in. It never runs a command for you.
+- <kbd>Esc</kbd> hides the list until the next command. If you just keep typing, <kbd>Enter</kbd> works as always.
+- The list of programs is read once per connection. Your shell history is never read, and nothing you type is sent anywhere else.
+
+Descriptions come from [tldr-pages](https://tldr.sh) (CC BY 4.0) and are built into the app.
+
 ## When the connection drops
 
 After sleep, a Wi-Fi change or a server restart, SSH terminals **reconnect on their own**, waiting a little longer between attempts (1, 2, 5, 10, then every 30 seconds) and pausing while you're offline. A banner shows the countdown with **Reconnect now** and **Stop**. Each host can instead **ask** before reconnecting or **close the tab**: see *When the connection drops* in the host editor.

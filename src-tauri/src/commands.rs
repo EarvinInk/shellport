@@ -1563,6 +1563,23 @@ pub fn transfer_clear(app: AppHandle, ids: Option<Vec<String>>) {
     crate::transfers::clear(&app, ids)
 }
 
+// ---------- server monitor and command suggestions ----------
+
+#[tauri::command]
+pub async fn monitor_sample(
+    app: AppHandle,
+    host_id: Option<String>,
+    processes: bool,
+    connections: bool,
+) -> CmdResult<crate::monitor::Sample> {
+    Ok(crate::monitor::sample(&app, host_id.as_deref(), processes, connections).await?)
+}
+
+#[tauri::command]
+pub async fn host_commands(app: AppHandle, host_id: String) -> CmdResult<Vec<String>> {
+    Ok(crate::monitor::path_commands(&app, &host_id).await?)
+}
+
 // ---------- docker ----------
 
 #[tauri::command]

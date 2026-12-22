@@ -17,6 +17,7 @@ import { ActivityView } from "./views/ActivityView";
 import { CommandsView, VariablesPrompt } from "./views/CommandsView";
 import { ForwardsDialog } from "./components/ForwardsDialog";
 import { HostEditor } from "./components/HostEditor";
+import { endpointHost } from "./lib/endpoint";
 import { DockerSidebar, HostsSidebar } from "./components/HostsSidebar";
 import { ImportDialog } from "./components/ImportDialog";
 import { Empty, ProdBadge } from "./components/ui";
@@ -212,7 +213,7 @@ export default function App() {
         <RailButton title="Databases" active={!sidebarCollapsed && sidebar === "databases"} onClick={() => (!sidebarCollapsed && sidebar === "databases" ? toggleSidebar() : setSidebar("databases"))}>
           <Database size={18} />
         </RailButton>
-        <RailButton title="Docker" active={!sidebarCollapsed && sidebar === "docker"} onClick={() => (!sidebarCollapsed && sidebar === "docker" ? toggleSidebar() : setSidebar("docker"))}>
+        <RailButton title="Containers" active={!sidebarCollapsed && sidebar === "docker"} onClick={() => (!sidebarCollapsed && sidebar === "docker" ? toggleSidebar() : setSidebar("docker"))}>
           <Box size={18} />
         </RailButton>
         <RailButton title="Commands library" onClick={() => openTab({ kind: "commands", title: "Commands" }, { unique: true })}>
@@ -355,7 +356,7 @@ function tabProduction(t: Tab): boolean {
   if (t.kind === "panes") return paneHosts(t.layout).some((id) => hosts.find((h) => h.id === id)?.production);
   if (t.kind === "activity") return false;
   if ("hostId" in t) return !!hosts.find((h) => h.id === t.hostId)?.production;
-  if ("endpoint" in t) return !!hosts.find((h) => h.id === t.endpoint)?.production;
+  if ("endpoint" in t) return !!endpointHost(t.endpoint, hosts)?.production;
   return false;
 }
 

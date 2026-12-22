@@ -5,6 +5,9 @@ All notable changes to Shellport are listed here. Versions follow [semantic vers
 ## [Unreleased]
 
 ### Added
+- **System monitor** beside a terminal: CPU, memory, disks and network with short graphs, and processes and connections when you ask for them. It reads the server over the connection that is already open, only while the panel is visible, and installs nothing.
+- **Podman** in the containers view, on this computer and over SSH, next to Docker. If Podman's API isn't running, Shellport starts it for as long as the view is in use.
+- **Command suggestions** (off by default, per host): while you type a command name, Shellport offers programs found on the server and your saved commands, with a one-line description. Tab fills in the name and never runs it. Your shell history is never read.
 - Releases include a `SHA256SUMS` file to verify downloads.
 - **Tunnels view**: every running port forward and database tunnel in one list, with throughput, uptime, open connections and the last error. Start and stop saved forwards there, from the palette, or from a tray icon (shown once a host has a forward; can be turned off in Settings).
 - **Remote forwards** (`ssh -R`), which come back by themselves after a dropped connection, and **SOCKS5 proxies** (`ssh -D`), besides local forwards.

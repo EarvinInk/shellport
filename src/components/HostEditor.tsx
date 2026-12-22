@@ -363,6 +363,12 @@ export function HostEditor() {
             </span>
           </div>
           <div className="mt-4 flex flex-col gap-1">
+            <Checkbox label="Suggest commands while typing" checked={!!h.suggestCommands} onChange={(v) => set("suggestCommands", v)} />
+            <span className="pl-6 text-xs text-fg-subtle">
+              Offers program names found on the server and your saved commands. Reads the list of names once per connection, never your shell history.
+            </span>
+          </div>
+          <div className="mt-4 flex flex-col gap-1">
             <Checkbox label="Save terminal output to a log file" checked={!!h.logTerminal} onChange={(v) => set("logTerminal", v)} />
             <span className="pl-6 text-xs text-fg-subtle">
               Plain text, one file per session, kept only on this computer{h.id ? <> in <LogsDir hostId={h.id} /></> : ""}. Anything shown on screen is saved, passwords you type are not (they aren't echoed).

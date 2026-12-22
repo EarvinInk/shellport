@@ -148,6 +148,10 @@ pub struct Host {
     /// stray ZModem bytes in output could otherwise pop up a file dialog.
     #[serde(default)]
     pub zmodem: bool,
+    /// Suggest command names while typing in this host's terminals (reads the
+    /// names on the server's PATH once per connection).
+    #[serde(default)]
+    pub suggest_commands: bool,
     /// SOCKS5 proxy or ProxyCommand (never together with `jump_host_id`).
     #[serde(default)]
     pub proxy: Option<Proxy>,
@@ -193,6 +197,7 @@ impl Host {
             log_terminal: false,
             favorite_paths: Vec::new(),
             zmodem: false,
+            suggest_commands: false,
             proxy: None,
             pre_connect: None,
             certificate_file: None,

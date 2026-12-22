@@ -115,6 +115,15 @@ const mpl = crates.filter((c) => /MPL/.test(c.license) && !/ OR /.test(c.license
 const counts = {};
 for (const p of [...crates, ...npm]) counts[p.license] = (counts[p.license] ?? 0) + 1;
 
+const data = `## Data
+
+**tldr-pages v2.3** (\`src/lib/commandDescriptions.json\`): the one-line descriptions shown by command
+suggestions come from [tldr-pages](https://github.com/tldr-pages/tldr), copyright © 2014-present the
+tldr-pages team and contributors, licensed under the
+[Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/).
+Changes: only the first line of each page is used, without formatting, and long lines are shortened.
+`;
+
 const doc = [
   '# Third-party licenses',
   '',
@@ -137,6 +146,7 @@ const doc = [
         '',
       ]
     : []),
+  data,
   section('Rust crates', crates),
   section('npm packages', npm),
 ].join('\n') + '\n';

@@ -3,7 +3,8 @@
 //! Remote hosts are reached by tunnelling the remote Docker unix socket over
 //! SSH (`direct-streamlocal@openssh.com`) to a private local socket that
 //! bollard talks to. If the server forbids stream-local forwarding, we fall
-//! back to running the `docker` CLI over an SSH exec channel.
+//! back to running the `docker` CLI over an SSH exec channel. Podman (see
+//! `podman.rs`) speaks the same API.
 
 use crate::ssh::SshConn;
 use crate::state::AppState;
@@ -22,11 +23,15 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 
 pub const LOCAL: &str = "local";
+/// Endpoints for Podman are this followed by "local" or a host id.
+pub const PODMAN: &str = "podman:";
 
 pub enum DockerBackend {
     Api {
         docker: Docker,
         _bridge: Option<Bridge>,
+        /// Podman service we started for this view.
+        service: Option<crate::podman::Service>,
     },
     Cli {
         conn: Arc<SshConn>,
@@ -36,6 +41,7 @@ pub enum DockerBackend {
 /// Local unix socket bridged to a remote socket; removed on drop.
 pub struct Bridge {
     dir: PathBuf,
+    conn: Arc<SshConn>,
     task: tokio::task::AbortHandle,
 }
 
@@ -95,7 +101,7 @@ fn runtime_dir() -> PathBuf {
         .unwrap_or_else(|_| std::env::temp_dir())
 }
 
-async fn bridge(conn: Arc<SshConn>, remote_socket: String) -> Result<(Docker, Bridge)> {
+pub(crate) async fn bridge(conn: Arc<SshConn>, remote_socket: String) -> Result<(Docker, Bridge)> {
     let dir = runtime_dir().join(format!("shellport-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir)?;
     #[cfg(unix)]
@@ -104,6 +110,7 @@ async fn bridge(conn: Arc<SshConn>, remote_socket: String) -> Result<(Docker, Br
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
     }
     let sock = dir.join("docker.sock");
+    let owner = conn.clone();
     let listener = tokio::net::UnixListener::bind(&sock)?;
     let task = tokio::spawn(async move {
         loop {
@@ -124,24 +131,48 @@ async fn bridge(conn: Arc<SshConn>, remote_socket: String) -> Result<(Docker, Br
         }
     })
     .abort_handle();
-    let b = Bridge { dir, task };
+    let b = Bridge {
+        dir,
+        conn: owner,
+        task,
+    };
     let docker = Docker::connect_with_unix(sock.to_str().unwrap(), 120, API_DEFAULT_VERSION)?;
     Ok((docker, b))
 }
 
-/// Resolve (and cache) the Docker backend for an endpoint id: "local" or a host id.
+/// Resolve (and cache) the backend for an endpoint id: "local" or a host id,
+/// after `podman:` for Podman.
 pub async fn backend(app: &AppHandle, endpoint: &str) -> Result<Arc<DockerBackend>> {
     let state = app.state::<AppState>();
     if let Some(b) = state.dockers.lock().await.get(endpoint) {
         let alive = match &**b {
             DockerBackend::Cli { conn } => !conn.is_closed(),
-            DockerBackend::Api { .. } => true,
+            DockerBackend::Api {
+                _bridge, service, ..
+            } => {
+                !_bridge.as_ref().is_some_and(|b| b.conn.is_closed())
+                    && !service.as_ref().is_some_and(|s| s.ended())
+            }
         };
         if alive {
             return Ok(b.clone());
         }
     }
-    let b = if endpoint == LOCAL {
+    let b = if let Some(place) = endpoint.strip_prefix(PODMAN) {
+        let (docker, bridge, service) = if place == LOCAL {
+            let (d, s) = crate::podman::local().await?;
+            (d, None, s)
+        } else {
+            let conn = crate::ssh::get_conn(app.clone(), place.to_string(), 0).await?;
+            let (d, b, s) = crate::podman::remote(conn).await?;
+            (d, Some(b), s)
+        };
+        DockerBackend::Api {
+            docker,
+            _bridge: bridge,
+            service,
+        }
+    } else if endpoint == LOCAL {
         let docker = Docker::connect_with_local_defaults()?;
         docker.ping().await.context(
             "cannot reach the local Docker daemon (is it running and is your user in the `docker` group?)",
@@ -149,6 +180,7 @@ pub async fn backend(app: &AppHandle, endpoint: &str) -> Result<Arc<DockerBacken
         DockerBackend::Api {
             docker,
             _bridge: None,
+            service: None,
         }
     } else {
         let conn = crate::ssh::get_conn(app.clone(), endpoint.to_string(), 0).await?;
@@ -164,6 +196,7 @@ pub async fn backend(app: &AppHandle, endpoint: &str) -> Result<Arc<DockerBacken
             anyhow::Ok(DockerBackend::Api {
                 docker,
                 _bridge: Some(bridge),
+                service: None,
             })
         }
         .await;
@@ -212,7 +245,9 @@ pub(crate) fn valid_ref(id: &str) -> Result<()> {
 impl DockerBackend {
     pub async fn info(&self, endpoint: &str) -> Result<EndpointInfo> {
         Ok(match self {
-            DockerBackend::Api { docker, _bridge } => EndpointInfo {
+            DockerBackend::Api {
+                docker, _bridge, ..
+            } => EndpointInfo {
                 endpoint: endpoint.into(),
                 mode: if _bridge.is_some() {
                     "ssh-socket".into()

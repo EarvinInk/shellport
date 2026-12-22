@@ -11,7 +11,9 @@ mod known_hosts;
 mod local_edit;
 mod local_fs;
 mod localcmd;
+mod monitor;
 mod paths;
+mod podman;
 mod remote_edit;
 mod remote_ops;
 mod runner;
@@ -159,6 +161,8 @@ pub fn run() {
             commands::transfer_cancel,
             commands::transfer_start_now,
             commands::transfer_clear,
+            commands::monitor_sample,
+            commands::host_commands,
             commands::docker_info,
             commands::docker_list,
             commands::docker_images,

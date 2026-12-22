@@ -16,7 +16,7 @@ It's free, open source (MIT) and private by design: no accounts, no telemetry, n
 - Reach private machines through **jump hosts** and forward ports with **`ssh -L`** tunnels.
 - Split terminals into **panes**, save **workspaces**, keep a **commands library**, and **run a command on many hosts** at once.
 - **Transfer files** through one queue with pause, resume and retry, **copy between servers**, and **edit remote files** in the built-in editor or your own.
-- Manage **Docker** containers, images, volumes and networks, locally or on any SSH host.
+- Manage **Docker** and **Podman** containers, images, volumes and networks, locally or on any SSH host.
 - Browse and query **PostgreSQL** databases, directly or through an SSH host.
 - Find any host, database, tab or action with the **command palette** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>).
 - Mark **production servers** so risky actions on them always ask first.
