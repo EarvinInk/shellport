@@ -93,13 +93,13 @@ export function NotesDialog() {
           text={text}
           codeActions={(code) => (
             <>
-              <Button size="sm" variant="subtle" className="h-6 px-2 text-[11px]" onClick={() => navigator.clipboard.writeText(code).then(() => toast("Copied"))}>
+              <Button size="sm" variant="subtle" className="h-6 px-2 text-2xs" onClick={() => navigator.clipboard.writeText(code).then(() => toast("Copied"))}>
                 <Copy size={11} /> Copy
               </Button>
               <Button
                 size="sm"
                 variant="subtle"
-                className="h-6 px-2 text-[11px]"
+                className="h-6 px-2 text-2xs"
                 title="Paste into this host's terminal (does not press Enter)"
                 onClick={async () => {
                   setNotesHost(null);

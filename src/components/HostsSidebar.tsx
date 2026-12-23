@@ -77,7 +77,7 @@ export function HostsSidebar() {
         )}
         {groups.map(([g, list]) => (
           <div key={g} className="mb-2">
-            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle">{g}</div>
+            <div className="px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-fg-subtle">{g}</div>
             {list.map((h) => (
               <HostRow key={h.id} h={h} />
             ))}
@@ -117,7 +117,7 @@ function HostRow({ h }: { h: Host }) {
           {h.production && <ProdBadge />}
           {h.notes && <NotebookPen size={11} className="shrink-0 text-fg-subtle" aria-label="Has notes" />}
         </div>
-        <div className="truncate text-[11px] text-fg-subtle">
+        <div className="truncate text-2xs text-fg-subtle">
           {h.username}@{h.hostname}
           {h.port !== 22 ? `:${h.port}` : ""} · {authLabel(h)}
           {activeFwd > 0 && <span className="ml-1 text-ok">· {activeFwd} fwd</span>}
@@ -183,7 +183,7 @@ export function DockerSidebar() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2">
         <EndpointRow name="Local" detail={podman ? "Your own containers" : "unix:///var/run/docker.sock"} onClick={() => openDocker("local", "Local", engine)} />
-        <div className="px-2 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle">Over SSH</div>
+        <div className="px-2 pb-1 pt-3 text-2xs font-semibold uppercase tracking-wider text-fg-subtle">Over SSH</div>
         {hosts.length === 0 && <div className="px-2 text-sm text-fg-subtle">Add an SSH host to manage its containers.</div>}
         {hosts.map((h) => (
           <EndpointRow key={h.id} name={h.name} detail={podman ? `${h.hostname} · containers of ${h.username}` : `${h.hostname} · ${h.dockerSocket || "/var/run/docker.sock"}`} onClick={() => openDocker(h.id, h.name, engine)} />
@@ -195,13 +195,13 @@ export function DockerSidebar() {
 
 function EndpointRow({ name, detail, onClick }: { name: string; detail: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="flex w-full select-none items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface-3 cursor-pointer">
-      <div className="flex h-7 w-7 items-center justify-center rounded-md bg-accent/15 text-accent">
+    <button onClick={onClick} title={`${name}\n${detail}`} className="flex w-full select-none items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface-3 cursor-pointer">
+      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent/15 text-accent-fg">
         <Box size={14} />
       </div>
       <div className="min-w-0">
         <div className="truncate text-sm">{name}</div>
-        <div className="truncate text-[11px] text-fg-subtle">{detail}</div>
+        <div className="truncate text-2xs text-fg-subtle">{detail}</div>
       </div>
     </button>
   );

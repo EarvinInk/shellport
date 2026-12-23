@@ -1,3 +1,4 @@
+import "./lib/theme";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 import React from "react";

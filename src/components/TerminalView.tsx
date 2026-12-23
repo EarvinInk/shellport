@@ -14,6 +14,7 @@ import type { Host, TermEvent } from "../lib/types";
 import { createSuggester, suggestionsFor, type Suggester, type Suggestion, type SuggestState } from "../lib/suggest";
 import { cleanPaste, cleanTitle, clipboardWrite, hasHiddenText, linkQuestion, OutputGuard, preview, RESET_MODES } from "../lib/termGuard";
 import { extractCommand, isLoopback, registerOutputLinks, type OutputLink } from "../lib/termLinks";
+import { useTheme, type Theme } from "../lib/theme";
 import { setTerminalPaster, setTerminalReader, setTerminalWriter, terminalWriter, useApp } from "../store";
 import { Button, IconButton } from "./ui";
 
@@ -126,6 +127,29 @@ export const THEMES: Record<string, ITheme> = {
     brightCyan: "#a4ffff",
     brightWhite: "#ffffff",
   },
+  "shellport-light": {
+    background: "#ffffff",
+    foreground: "#1a212e",
+    cursor: "#6d28d9",
+    cursorAccent: "#ffffff",
+    selectionBackground: "#7c3aed38",
+    black: "#1a212e",
+    red: "#c0153f",
+    green: "#1a7a3c",
+    yellow: "#8f5a00",
+    blue: "#1f5fd0",
+    magenta: "#8a33bf",
+    cyan: "#0b7285",
+    white: "#6b7689",
+    brightBlack: "#5a6577",
+    brightRed: "#d61f4c",
+    brightGreen: "#1f8a45",
+    brightYellow: "#a36800",
+    brightBlue: "#2f6fe4",
+    brightMagenta: "#9b45d1",
+    brightCyan: "#0f8299",
+    brightWhite: "#465063",
+  },
   "light": {
     background: "#fafafa",
     foreground: "#383a42",
@@ -149,6 +173,11 @@ export const THEMES: Record<string, ITheme> = {
     brightWhite: "#ffffff",
   },
 };
+
+/** The terminal colours to use: a named set, or the one that goes with the app's theme. */
+const termColors = (name: string | undefined, app: Theme): ITheme => THEMES[name ?? "auto"] ?? THEMES[app === "light" ? "shellport-light" : "shellport-dark"];
+/** On a light background programs often print colours too pale to read; xterm darkens those. */
+const minContrast = (t: ITheme) => (parseInt(t.background!.slice(1, 3), 16) > 128 ? 4.5 : 1);
 
 interface Props {
   /** Opens the backend session; receives initial size and the output channel. */
@@ -197,6 +226,8 @@ const FLOW_LOW = 512 * 1024;
 
 export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClosed, generation = 0, toolbar, onLost, probeHostId, onCloseTab, tabId, groupTabId, production, label, onActivity, transfers, suggestFor }: Props) {
   const settings = useApp((s) => s.settings);
+  const appTheme = useTheme();
+  const colors = termColors(settings?.theme, appTheme);
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
   const fit = useRef<FitAddon | null>(null);
@@ -344,7 +375,8 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
       scrollback: settings?.scrollback ?? 10000,
       cursorStyle: settings?.cursorStyle ?? "block",
       cursorBlink: settings?.cursorBlink ?? true,
-      theme: THEMES[settings?.theme ?? "shellport-dark"] ?? THEMES["shellport-dark"],
+      theme: colors,
+      minimumContrastRatio: minContrast(colors),
       disableStdin: readOnly,
       convertEol: readOnly,
       // OSC 8 hyperlinks printed by remote programs.
@@ -572,13 +604,14 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
     t.options.fontSize = settings.fontSize;
     t.options.cursorStyle = settings.cursorStyle;
     t.options.cursorBlink = settings.cursorBlink;
-    t.options.theme = THEMES[settings.theme] ?? THEMES["shellport-dark"];
+    t.options.theme = colors;
+    t.options.minimumContrastRatio = minContrast(colors);
     try {
       fit.current?.fit();
     } catch {
       /* ignore */
     }
-  }, [settings]);
+  }, [settings, colors]);
 
   // (Re)open the backend session.
   useEffect(() => {
@@ -741,7 +774,7 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
   return (
     <div className="relative flex h-full flex-col">
       {toolbar}
-      <div className="relative min-h-0 flex-1 bg-[var(--term-bg)]" style={{ ["--term-bg" as string]: THEMES[settings?.theme ?? "shellport-dark"]?.background }}>
+      <div className="relative min-h-0 flex-1 bg-[var(--term-bg)]" style={{ ["--term-bg" as string]: colors.background }}>
         <div ref={host} className="absolute inset-0" />
         {linkMenu && <LinkMenu link={linkMenu} hostId={probeHostId} onDone={() => setLinkMenu(null)} paste={(x) => void guardedPaste(x).then(() => term.current?.focus())} />}
         {clip && (
@@ -749,7 +782,7 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
             <div className="text-xs text-fg">
               A program in {label ?? "this terminal"} wants to put {clip.length.toLocaleString()} {clip.length === 1 ? "character" : "characters"} on your clipboard:
             </div>
-            <pre className="my-1.5 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-0 px-2 py-1 font-mono text-[11px] text-fg-muted">{preview(clip)}</pre>
+            <pre className="my-1.5 max-h-28 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-0 px-2 py-1 font-mono text-2xs text-fg-muted">{preview(clip)}</pre>
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={() => (setClip(null), term.current?.focus())}>
                 Ignore
@@ -789,7 +822,7 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
           </div>
         )}
         {searchOpen && (
-          <div className="absolute right-4 top-2 z-10 flex items-center gap-1 rounded-lg border border-border bg-surface-2 p-1 shadow-lg">
+          <div className="absolute right-4 top-11 z-10 flex max-w-[calc(100%-2rem)] items-center gap-1 rounded-lg border border-border bg-surface-2 p-1 shadow-lg">
             <Search size={14} className="ml-1 text-fg-subtle" />
             <input
               autoFocus
@@ -804,7 +837,7 @@ export function TerminalView({ open, active, readOnly, onTitle, onOpened, onClos
                 }
               }}
               placeholder="Find (Enter / Shift+Enter)"
-              className="h-7 w-56 bg-transparent px-1 text-sm outline-none"
+              className="h-7 w-56 min-w-0 bg-transparent px-1 text-sm outline-none"
             />
             <IconButton
               title="Close search"
@@ -853,14 +886,14 @@ function SuggestMenu({ s, term, pick }: { s: SuggestState; term: Terminal; pick:
           }}
         >
           <span className="max-w-[60%] shrink-0 truncate font-mono">
-            <span className="text-accent">{s.word}</span>
+            <span className="text-accent-fg">{s.word}</span>
             {x.text.slice(s.word.length)}
           </span>
-          <span className="truncate text-[11px] text-fg-subtle">{x.about}</span>
-          {x.saved && <span className="ml-auto shrink-0 rounded bg-surface-4 px-1 text-[10px] text-fg-muted">saved</span>}
+          <span className="truncate text-2xs text-fg-subtle">{x.about}</span>
+          {x.saved && <span className="ml-auto shrink-0 rounded bg-surface-4 px-1 text-2xs text-fg-muted">saved</span>}
         </div>
       ))}
-      <div className="mt-1 border-t border-border px-2.5 pt-1 text-[10px] text-fg-subtle">Tab fills in the {s.index < 0 ? "first" : "selected"} · ↓ choose · Esc hide</div>
+      <div className="mt-1 border-t border-border px-2.5 pt-1 text-2xs text-fg-subtle">Tab fills in the {s.index < 0 ? "first" : "selected"} · ↓ choose · Esc hide</div>
     </div>
   );
 }
@@ -882,7 +915,7 @@ function LinkMenu({ link, hostId, onDone, paste }: { link: OutputLink & { x: num
       onMouseDown={(e) => e.stopPropagation()}
       role="menu"
     >
-      <div className="truncate px-3 pb-1 pt-0.5 font-mono text-[11px] text-fg-subtle">{link.text}</div>
+      <div className="truncate px-3 pb-1 pt-0.5 font-mono text-2xs text-fg-subtle">{link.text}</div>
       <button className={item} role="menuitem" onClick={act(() => navigator.clipboard.writeText(link.text).then(() => toast("Copied")))}>
         <Copy size={13} /> Copy
       </button>

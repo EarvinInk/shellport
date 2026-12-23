@@ -354,7 +354,7 @@ export function SftpView({ hostId, active }: { hostId: string; active: boolean }
       </div>
       {fileTask && (
         <div className="flex shrink-0 items-center gap-3 border-t border-border bg-surface-1 px-3 py-1.5 text-xs">
-          <RefreshCw size={12} className="animate-spin text-accent" />
+          <RefreshCw size={12} className="animate-spin text-accent-fg" />
           <span>{fileTask.label}…</span>
           <div className="flex-1" />
           <button className="cursor-pointer text-fg-muted hover:text-fg" onClick={() => api.taskCancel(fileTask.taskId)}>
@@ -366,7 +366,7 @@ export function SftpView({ hostId, active }: { hostId: string; active: boolean }
         <div className="shrink-0 border-t border-border bg-surface-1 text-xs">
           {externals.map((x) => (
             <div key={x.id} className="flex items-center gap-3 px-3 py-1">
-              <ExternalLink size={12} className="text-accent" />
+              <ExternalLink size={12} className="text-accent-fg" />
               <span className="font-mono">{x.remotePath}</span>
               <span className={x.state === "conflict" || x.state === "error" ? "text-danger" : "text-fg-subtle"} title={x.message ?? undefined}>
                 {x.state === "watching"
@@ -380,7 +380,7 @@ export function SftpView({ hostId, active }: { hostId: string; active: boolean }
                         : `not uploaded: ${x.message}`}
               </span>
               {x.state === "conflict" && (
-                <button className="cursor-pointer text-accent hover:underline" onClick={() => api.localEditPush(x.id, true)}>
+                <button className="cursor-pointer text-accent-fg hover:underline" onClick={() => api.localEditPush(x.id, true)}>
                   Upload anyway
                 </button>
               )}
@@ -476,7 +476,7 @@ function Pane({
   const entries = pane.entries.filter((e) => (showHidden || !e.name.startsWith(".")) && (!filter || e.name.toLowerCase().includes(filter.toLowerCase())));
   return (
     <div
-      className={clsx("flex min-h-0 flex-col bg-surface-0", dragOver && "ring-2 ring-inset ring-accent")}
+      className={clsx("@container flex min-h-0 min-w-0 flex-col bg-surface-0", dragOver && "ring-2 ring-inset ring-accent")}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("application/x-shellport")) {
           e.preventDefault();
@@ -494,7 +494,7 @@ function Pane({
       }}
     >
       <div className="flex items-center gap-1 border-b border-border px-2 py-1.5">
-        <span className="w-14 text-xs font-semibold uppercase tracking-wider text-fg-subtle">{title}</span>
+        <span className="hidden w-14 shrink-0 text-xs font-semibold uppercase tracking-wider text-fg-subtle @[320px]:block">{title}</span>
         <IconButton title="Back" onClick={pane.back}>
           <ArrowLeft size={14} />
         </IconButton>
@@ -506,7 +506,7 @@ function Pane({
         </IconButton>
         {editPath !== null ? (
           <form
-            className="flex-1"
+            className="min-w-0 flex-1"
             onSubmit={(e) => {
               e.preventDefault();
               pane.load(editPath);
@@ -516,7 +516,7 @@ function Pane({
             <Input autoFocus value={editPath} onChange={(e) => setEditPath(e.target.value)} onBlur={() => setEditPath(null)} className="h-7 font-mono text-xs" />
           </form>
         ) : (
-          <button className="flex-1 truncate rounded px-2 py-1 text-left font-mono text-xs text-fg-muted hover:bg-surface-3 cursor-text" onClick={() => setEditPath(pane.path)}>
+          <button title={pane.path} className="min-w-0 flex-1 truncate rounded px-2 py-1 text-left font-mono text-xs text-fg-muted hover:bg-surface-3 cursor-text" onClick={() => setEditPath(pane.path)}>
             {pane.path}
           </button>
         )}
@@ -525,10 +525,10 @@ function Pane({
           <RefreshCw size={14} className={pane.loading ? "animate-spin" : ""} />
         </IconButton>
       </div>
-      <div className="flex items-center gap-1 border-b border-border px-2 py-1">
-        <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" className="h-7 w-40 text-xs" />
-        <label className="flex items-center gap-1 px-2 text-xs text-fg-muted">
-          <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> hidden
+      <div className="flex flex-wrap items-center gap-1 border-b border-border px-2 py-1">
+        <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" aria-label={`Filter ${title.toLowerCase()} files`} className="h-7 w-auto min-w-24 max-w-40 flex-1 text-xs" />
+        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 px-2 text-xs text-fg-muted" title="Show hidden files">
+          <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> Hidden files
         </label>
         <div className="flex-1" />
         {actions}
@@ -536,12 +536,12 @@ function Pane({
       <div className="min-h-0 flex-1 overflow-y-auto">
         {pane.err && <div className="m-2 rounded bg-danger/10 p-2 text-sm text-danger">{pane.err}</div>}
         <table className="w-full table-fixed text-sm">
-          <thead className="sticky top-0 bg-surface-0 text-left text-[11px] uppercase text-fg-subtle">
+          <thead className="sticky top-0 bg-surface-0 text-left text-2xs uppercase text-fg-subtle">
             <tr>
               <th className="px-2 py-1 font-medium">Name</th>
               <th className="w-20 px-2 font-medium">Size</th>
-              <th className="w-24 px-2 font-medium">Mode</th>
-              <th className="w-36 px-2 font-medium">Modified</th>
+              <th className="hidden w-24 px-2 font-medium @[580px]:table-cell">Mode</th>
+              <th className="hidden w-40 px-2 font-medium @[470px]:table-cell">Modified</th>
             </tr>
           </thead>
           <tbody>
@@ -554,16 +554,16 @@ function Pane({
                 onDoubleClick={() => onOpen(e)}
                 className={clsx("cursor-default select-none", pane.selected === e.path ? "bg-accent/20" : "hover:bg-surface-2")}
               >
-                <td className="truncate px-2 py-1">
-                  <span className="inline-flex items-center gap-2">
-                    {e.isDir ? <Folder size={14} className="text-sky-400" /> : <File size={14} className="text-fg-subtle" />}
-                    {e.name}
+                <td className="truncate px-2 py-1" title={e.name}>
+                  <span className="flex items-center gap-2">
+                    {e.isDir ? <Folder size={14} className="text-info" /> : <File size={14} className="text-fg-subtle" />}
+                    <span className="truncate">{e.name}</span>
                     {e.isSymlink && <Link2 size={11} className="text-fg-subtle" />}
                   </span>
                 </td>
                 <td className="px-2 text-xs text-fg-muted">{e.isDir ? "" : formatBytes(e.size)}</td>
-                <td className="px-2 font-mono text-xs text-fg-subtle">{modeString(e.permissions, e.isDir)}</td>
-                <td className="whitespace-nowrap px-2 text-xs text-fg-subtle" title={e.mtime ? new Date(e.mtime * 1000).toLocaleString() : undefined}>
+                <td className="hidden px-2 font-mono text-xs text-fg-subtle @[580px]:table-cell">{modeString(e.permissions, e.isDir)}</td>
+                <td className="hidden whitespace-nowrap px-2 text-xs text-fg-subtle @[470px]:table-cell" title={e.mtime ? new Date(e.mtime * 1000).toLocaleString() : undefined}>
                   {e.mtime ? SHORT_DATE.format(new Date(e.mtime * 1000)) : ""}
                 </td>
               </tr>

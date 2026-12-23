@@ -95,14 +95,14 @@ export function EditFileView({ tabId, hostId, path, sudo, active }: { tabId: str
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5 text-xs">
         <span className="font-medium text-fg">{host?.name ?? "?"}</span>
         {host?.production && <ProdBadge />}
-        {sudo && <span className="rounded bg-danger/20 px-1.5 text-[10px] font-semibold tracking-wide text-danger">ROOT</span>}
+        {sudo && <span className="rounded bg-danger/20 px-1.5 text-2xs font-semibold tracking-wide text-danger">ROOT</span>}
         <span className="truncate font-mono text-fg-muted" title={path}>
           {path}
         </span>
         {readOnly && <span className="rounded bg-warn/15 px-1.5 text-warn">read-only: not UTF-8 text</span>}
         <div className="flex-1" />
         <IconButton title={wrap ? "Don't wrap long lines" : "Wrap long lines"} onClick={() => setWrap((w) => !w)}>
-          <WrapText size={14} className={wrap ? "text-accent" : ""} />
+          <WrapText size={14} className={wrap ? "text-accent-fg" : ""} />
         </IconButton>
         <IconButton title="Reload from the server" onClick={reload}>
           <RefreshCw size={14} />

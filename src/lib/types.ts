@@ -279,6 +279,11 @@ export interface SystemInfo {
 }
 
 export interface Settings {
+  /** The app's colours; "system" follows the desktop. */
+  appearance: "system" | "light" | "dark";
+  /** Size of the whole interface in percent. */
+  interfaceScale: number;
+  /** The terminal's colours; "auto" follows the app. */
   theme: string;
   fontFamily: string;
   fontSize: number;

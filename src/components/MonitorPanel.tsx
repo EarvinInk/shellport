@@ -124,11 +124,11 @@ export function MonitorPanel({ hostId, active, onClose }: { hostId: string | nul
 
   const now = history[history.length - 1];
   return (
-    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-surface-1 text-xs" aria-label="System monitor">
+    <aside className="flex h-full w-80 max-w-[50%] shrink-0 flex-col border-l border-border bg-surface-1 text-xs" aria-label="System monitor">
       <div className="flex items-start gap-2 px-3 pb-2 pt-2.5">
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{host?.name ?? (hostId ? "Server" : "This computer")}</div>
-          <div className="truncate text-[11px] text-fg-subtle" title={sample ? `${sample.hostname} · ${sample.os} · Linux ${sample.kernel}` : undefined}>
+          <div className="truncate text-2xs text-fg-subtle" title={sample ? `${sample.hostname} · ${sample.os} · Linux ${sample.kernel}` : undefined}>
             {sample ? `${sample.os} · up ${uptime(sample.uptime)}` : error ? "" : "Reading…"}
           </div>
         </div>
@@ -165,8 +165,8 @@ function Section({ title, value, children }: { title: string; value?: React.Reac
   return (
     <section className="mb-4">
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-fg-subtle">{title}</h3>
-        <span className="truncate font-mono text-[11px] text-fg-muted">{value}</span>
+        <h3 className="text-2xs font-semibold uppercase tracking-wider text-fg-subtle">{title}</h3>
+        <span className="truncate font-mono text-2xs text-fg-muted">{value}</span>
       </div>
       {children}
     </section>
@@ -201,7 +201,7 @@ function Graph({ lines, max, label }: { lines: { values: number[]; color: string
   );
 }
 
-const MAIN = "var(--color-accent)";
+const MAIN = "var(--color-accent-fg)";
 const SECOND = "var(--color-ok)";
 
 function Overview({ s, now, history }: { s: MonitorSample; now?: Rates; history: Rates[] }) {
@@ -235,7 +235,7 @@ function Overview({ s, now, history }: { s: MonitorSample; now?: Rates; history:
           <div className="mt-2">
             <div className="mb-1 flex justify-between text-fg-muted">
               <span>Swap</span>
-              <span className="font-mono text-[11px]">
+              <span className="font-mono text-2xs">
                 {formatBytes(swap)} of {formatBytes(s.mem.swapTotal)}
               </span>
             </div>
@@ -247,8 +247,8 @@ function Overview({ s, now, history }: { s: MonitorSample; now?: Rates; history:
         {s.filesystems.map((f) => (
           <div key={f.device + f.mount} className="mb-2" title={`${f.device}: ${formatBytes(f.available)} free`}>
             <div className="mb-1 flex justify-between gap-2 text-fg-muted">
-              <span className="truncate font-mono text-[11px]">{f.mount}</span>
-              <span className="shrink-0 font-mono text-[11px]">
+              <span className="truncate font-mono text-2xs">{f.mount}</span>
+              <span className="shrink-0 font-mono text-2xs">
                 {formatBytes(f.used)} of {formatBytes(f.total)}
               </span>
             </div>
@@ -266,8 +266,8 @@ function Overview({ s, now, history }: { s: MonitorSample; now?: Rates; history:
         />
         {nets.slice(0, 5).map((n) => (
           <div key={n.name} className="flex justify-between gap-2 text-fg-muted">
-            <span className="truncate font-mono text-[11px]">{n.name}</span>
-            <span className="shrink-0 font-mono text-[11px]">
+            <span className="truncate font-mono text-2xs">{n.name}</span>
+            <span className="shrink-0 font-mono text-2xs">
               <span style={{ color: MAIN }}>↓</span> {rate(n.rx)} <span style={{ color: SECOND }}>↑</span> {rate(n.tx)}
             </span>
           </div>
@@ -299,7 +299,7 @@ function Processes({ s, cpu }: { s: MonitorSample; cpu: Map<number, number> | nu
   }, [s, cpu, q, by]);
   if (!s.processes) return <div className="text-fg-subtle">Reading…</div>;
   const head = (k: typeof by, label: string) => (
-    <Button size="sm" variant="ghost" className={clsx("h-6 px-1 text-[11px]", by === k && "text-fg")} aria-pressed={by === k} onClick={() => setBy(k)}>
+    <Button size="sm" variant="ghost" className={clsx("h-6 px-1 text-2xs", by === k && "text-fg")} aria-pressed={by === k} onClick={() => setBy(k)}>
       {label}
       {by === k && " ↓"}
     </Button>
@@ -307,7 +307,7 @@ function Processes({ s, cpu }: { s: MonitorSample; cpu: Map<number, number> | nu
   return (
     <>
       <Filter value={q} onChange={setQ} placeholder="Filter by name, user or PID" />
-      <div className="mb-1 flex items-center text-[11px] text-fg-subtle">
+      <div className="mb-1 flex items-center text-2xs text-fg-subtle">
         <span className="flex-1">
           {list.length} process{list.length === 1 ? "" : "es"}
         </span>
@@ -318,14 +318,14 @@ function Processes({ s, cpu }: { s: MonitorSample; cpu: Map<number, number> | nu
         <div key={p.pid} className="flex items-center gap-2 border-t border-border/60 py-1" title={`${p.command || p.name}\nPID ${p.pid}`}>
           <div className="min-w-0 flex-1">
             <div className="truncate">{p.name}</div>
-            <div className="truncate text-[11px] text-fg-subtle">
+            <div className="truncate text-2xs text-fg-subtle">
               {p.pid} · {p.user || "?"}
               {p.state === "Z" && <span className="text-warn"> · zombie</span>}
               {p.state === "D" && <span className="text-warn"> · waiting for disk</span>}
             </div>
           </div>
-          <span className="w-12 text-right font-mono text-[11px]">{cpu ? `${(cpu.get(p.pid) ?? 0).toFixed(1)}%` : "…"}</span>
-          <span className="w-16 text-right font-mono text-[11px] text-fg-muted">{formatBytes(p.memory)}</span>
+          <span className="w-12 text-right font-mono text-2xs">{cpu ? `${(cpu.get(p.pid) ?? 0).toFixed(1)}%` : "…"}</span>
+          <span className="w-16 text-right font-mono text-2xs text-fg-muted">{formatBytes(p.memory)}</span>
         </div>
       ))}
       {list.length > ROWS && <div className="pt-2 text-fg-subtle">Showing the first {ROWS}. Filter to see others.</div>}
@@ -352,7 +352,7 @@ function Connections({ s }: { s: MonitorSample }) {
       <Section title="Listening" value={list.listening.length}>
         {list.listening.slice(0, ROWS).map((c, i) => (
           <div key={i} className="flex justify-between gap-2 border-t border-border/60 py-1">
-            <span className="truncate font-mono text-[11px]">{c.local}</span>
+            <span className="truncate font-mono text-2xs">{c.local}</span>
             <span className="shrink-0 text-fg-subtle">
               {c.process && <span className="text-fg-muted">{c.process} · </span>}
               {c.proto}
@@ -363,10 +363,10 @@ function Connections({ s }: { s: MonitorSample }) {
       <Section title="Connections" value={list.open.length}>
         {list.open.slice(0, ROWS).map((c, i) => (
           <div key={i} className="border-t border-border/60 py-1">
-            <div className="truncate font-mono text-[11px]" title={`${c.local} → ${c.peer}`}>
+            <div className="truncate font-mono text-2xs" title={`${c.local} → ${c.peer}`}>
               {c.local} → {c.peer}
             </div>
-            <div className="text-[11px] text-fg-subtle">
+            <div className="text-2xs text-fg-subtle">
               {c.process && <span className="text-fg-muted">{c.process} · </span>}
               {c.proto} · {c.state.toLowerCase()}
             </div>

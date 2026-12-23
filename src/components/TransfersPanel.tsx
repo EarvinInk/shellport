@@ -45,7 +45,7 @@ export function TransferList({ filter, empty }: { filter?: (t: TransferView) => 
             {dir === "up" ? <ArrowUpFromLine size={12} /> : dir === "down" ? <ArrowDownToLine size={12} /> : <ArrowLeftRight size={12} />}
             <div className="w-56 min-w-0">
               <div className="truncate">{t.name}</div>
-              <div className="truncate text-[10px] text-fg-subtle">→ {label(t.destDir)}</div>
+              <div className="truncate text-2xs text-fg-subtle">→ {label(t.destDir)}</div>
             </div>
             <div className="h-1.5 flex-1 overflow-hidden rounded bg-surface-3">
               <div
@@ -61,7 +61,7 @@ export function TransferList({ filter, empty }: { filter?: (t: TransferView) => 
             </span>
             <span className="flex min-w-16 shrink-0 justify-end gap-0.5">
               {t.state === "failed" && !!t.wouldOverwrite && (
-                <button className="h-6 cursor-pointer rounded px-2 text-xs text-accent hover:bg-surface-3" onClick={() => act(api.transferResume(t.id, true))}>
+                <button className="h-6 cursor-pointer rounded px-2 text-xs text-accent-fg hover:bg-surface-3" onClick={() => act(api.transferResume(t.id, true))}>
                   Overwrite
                 </button>
               )}
@@ -152,7 +152,7 @@ export function TransfersPanel() {
       onClose={() => setOpen(false)}
       width="max-w-4xl"
       footer={
-        <button className="cursor-pointer text-xs text-fg-muted hover:text-fg disabled:opacity-40" disabled={!done} onClick={() => act(api.transferClear().then(() => useApp.getState().setTransfers(ts.filter((t) => !finished(t)))))}>
+        <button className="cursor-pointer rounded px-1.5 py-1 text-xs text-fg-muted hover:bg-surface-3 hover:text-fg disabled:opacity-40" disabled={!done} onClick={() => act(api.transferClear().then(() => useApp.getState().setTransfers(ts.filter((t) => !finished(t)))))}>
           Clear finished
         </button>
       }

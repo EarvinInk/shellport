@@ -54,7 +54,7 @@ function CreateVault() {
         }}
       >
         <div className="flex items-center gap-2 text-lg font-semibold">
-          <ShieldCheck className="text-accent" /> Create your vault
+          <ShieldCheck className="text-accent-fg" /> Create your vault
         </div>
         <p className="text-sm text-fg-muted">
           Passwords, private keys and tokens are encrypted with Argon2id + XChaCha20-Poly1305 using your master password. It cannot be recovered if
@@ -101,7 +101,7 @@ function UnlockVault() {
         }}
       >
         <div className="flex items-center gap-2 text-lg font-semibold">
-          <Lock className="text-accent" /> Vault locked
+          <Lock className="text-accent-fg" /> Vault locked
         </div>
         <Input type="password" autoFocus placeholder="Master password" value={pw} onChange={(e) => setPw(e.target.value)} />
         <Checkbox label="Remember on this device" checked={remember} onChange={setRemember} />
@@ -195,13 +195,13 @@ function SecretsManager() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-        <ShieldCheck className="text-accent" size={18} />
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+        <ShieldCheck className="text-accent-fg" size={18} />
         <div className="font-semibold">Vault</div>
         <Badge tone="ok">unlocked</Badge>
         {vault.remembered && <Badge tone="info">keyring</Badge>}
         <div className="flex-1" />
-        <Input className="w-56" placeholder="Search secrets" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input className="w-56 min-w-40 shrink" placeholder="Search secrets" value={q} onChange={(e) => setQ(e.target.value)} />
         <Button onClick={generate}>
           <Sparkles size={14} /> Generate key
         </Button>
@@ -245,11 +245,11 @@ function SecretsManager() {
             {list.map((s) => (
               <div key={s.id} className="rounded-lg border border-border bg-surface-2 p-3">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-md bg-accent/15 text-accent">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent/15 text-accent-fg">
                     <KindIcon k={s.kind} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{s.name}</div>
+                    <div className="truncate text-sm font-medium" title={s.name}>{s.name}</div>
                     <div className="truncate text-xs text-fg-subtle">
                       {KIND_LABEL[s.kind]}
                       {s.username ? ` · ${s.username}` : ""}

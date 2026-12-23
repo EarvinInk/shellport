@@ -13,8 +13,7 @@ import { sqlLanguage } from "../lib/sqlComplete";
 import { privateSpans, STREAMER_EVENT } from "../lib/streamer";
 import type { EditorHandle, EditorProps } from "./Editor";
 
-const theme = EditorView.theme(
-  {
+const theme = EditorView.theme({
     "&": { color: "var(--color-fg)", backgroundColor: "var(--color-surface-0)", height: "100%", fontSize: "13px" },
     ".cm-scroller": { fontFamily: "'JetBrains Mono', ui-monospace, monospace", lineHeight: "1.55" },
     ".cm-content": { caretColor: "var(--color-accent)", padding: "8px 0" },
@@ -37,27 +36,25 @@ const theme = EditorView.theme(
     ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "'JetBrains Mono', ui-monospace, monospace", fontSize: "12px", maxHeight: "16em" },
     ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { padding: "2px 8px" },
     ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--color-surface-4)", color: "var(--color-fg)" },
-    ".cm-completionMatchedText": { textDecoration: "none", color: "var(--color-accent)" },
+    ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "600", color: "var(--color-accent-fg)" },
     ".cm-completionDetail": { color: "var(--color-fg-subtle)", fontStyle: "normal" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--color-surface-3)", border: "none", color: "var(--color-fg-muted)" },
-  },
-  { dark: true },
-);
+});
 
 const highlight = HighlightStyle.define([
-  { tag: [t.keyword, t.operatorKeyword, t.modifier], color: "#c792ea" },
-  { tag: [t.string, t.special(t.string), t.regexp], color: "#a5d6a7" },
-  { tag: [t.number, t.bool, t.null, t.atom], color: "#f8c555" },
+  { tag: [t.keyword, t.operatorKeyword, t.modifier], color: "var(--syntax-keyword)" },
+  { tag: [t.string, t.special(t.string), t.regexp], color: "var(--syntax-string)" },
+  { tag: [t.number, t.bool, t.null, t.atom], color: "var(--syntax-number)" },
   { tag: [t.comment, t.lineComment, t.blockComment], color: "var(--color-fg-subtle)", fontStyle: "italic" },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "#82aaff" },
-  { tag: [t.typeName, t.className, t.namespace], color: "#ffcb6b" },
-  { tag: [t.propertyName, t.attributeName], color: "#80cbc4" },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "var(--syntax-function)" },
+  { tag: [t.typeName, t.className, t.namespace], color: "var(--syntax-type)" },
+  { tag: [t.propertyName, t.attributeName], color: "var(--syntax-property)" },
   { tag: [t.variableName, t.special(t.variableName)], color: "var(--color-fg)" },
-  { tag: [t.definition(t.variableName), t.labelName], color: "#f78c6c" },
-  { tag: [t.heading, t.strong], color: "#82aaff", fontWeight: "600" },
+  { tag: [t.definition(t.variableName), t.labelName], color: "var(--syntax-definition)" },
+  { tag: [t.heading, t.strong], color: "var(--syntax-function)", fontWeight: "600" },
   { tag: t.emphasis, fontStyle: "italic" },
-  { tag: [t.link, t.url], color: "#89ddff", textDecoration: "underline" },
-  { tag: [t.meta, t.processingInstruction], color: "#89ddff" },
+  { tag: [t.link, t.url], color: "var(--syntax-meta)", textDecoration: "underline" },
+  { tag: [t.meta, t.processingInstruction], color: "var(--syntax-meta)" },
   { tag: t.invalid, color: "var(--color-danger)" },
 ]);
 

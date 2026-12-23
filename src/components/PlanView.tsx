@@ -30,14 +30,14 @@ export function PlanView({ plan, onClose }: { plan: QueryPlan; onClose: () => vo
   }, [plan]);
   const measured = plan.basis === "time";
   return (
-    <div className="flex min-h-0 flex-1 flex-col text-xs">
+    <div className="@container flex min-h-0 flex-1 flex-col text-xs">
       <div className="flex shrink-0 items-center gap-3 border-b border-border bg-surface-1 px-3 py-1.5 text-fg-muted">
-        <span className="font-medium text-fg">Query plan</span>
-        <span>{measured ? "measured by running the query" : plan.basis === "cost" ? "estimated, the query did not run" : "the query did not run"}</span>
+        <span className="shrink-0 font-medium text-fg">Query plan</span>
+        <span className="min-w-0 truncate" title={measured ? undefined : "Use the arrow beside Explain to measure it"}>{measured ? "measured by running the query" : plan.basis === "cost" ? "estimated, the query did not run" : "the query did not run"}</span>
         {plan.executionMs != null && <span>took {ms(plan.executionMs)}</span>}
         {plan.planningMs != null && <span>planning {ms(plan.planningMs)}</span>}
         <div className="flex-1" />
-        <button className="rounded px-1.5 py-0.5 hover:bg-surface-3 hover:text-fg cursor-pointer" onClick={() => setRaw(!raw)}>
+        <button className="shrink-0 rounded px-1.5 py-0.5 hover:bg-surface-3 hover:text-fg cursor-pointer" onClick={() => setRaw(!raw)}>
           {raw ? "Show as tree" : "Show original"}
         </button>
         <IconButton title="Close the plan" className="h-6 w-6" onClick={onClose}>
@@ -86,20 +86,20 @@ function Step({ n, depth, slowest, measured }: { n: PlanNode; depth: number; slo
         <span className="mt-0.5 w-3 shrink-0 text-fg-subtle">{more ? open ? <ChevronDown size={12} /> : <ChevronRight size={12} /> : null}</span>
         <div className="min-w-0 flex-1">
           <span className={clsx("font-medium", top && "text-warn")}>{n.title}</span>
-          {n.detail && <span className="ml-2 break-words font-mono text-[11px] text-fg-muted">{n.detail}</span>}
+          {n.detail && <span className="ml-2 break-words font-mono text-2xs text-fg-muted">{n.detail}</span>}
           {warning && (
-            <div className="mt-0.5 flex items-center gap-1 text-[11px] text-warn">
+            <div className="mt-0.5 flex items-center gap-1 text-2xs text-warn">
               <AlertTriangle size={11} className="shrink-0" /> {warning}
             </div>
           )}
         </div>
-        <span className="w-24 shrink-0 text-right tabular-nums text-fg-muted" title={n.rowsEstimated != null ? `Estimated ${num(n.rowsEstimated)} rows${(n.loops ?? 1) > 1 ? ` each time, run ${num(n.loops!)} times` : ""}` : undefined}>
+        <span className="w-20 shrink-0 text-right @[560px]:w-24 tabular-nums text-fg-muted" title={n.rowsEstimated != null ? `Estimated ${num(n.rowsEstimated)} rows${(n.loops ?? 1) > 1 ? ` each time, run ${num(n.loops!)} times` : ""}` : undefined}>
           {rows}
         </span>
-        <span className="w-24 shrink-0 text-right tabular-nums text-fg-muted" title={measured ? "Time including the steps below" : "Cost including the steps below"}>
+        <span className="w-20 shrink-0 text-right @[560px]:w-24 tabular-nums text-fg-muted" title={measured ? "Time including the steps below" : "Cost including the steps below"}>
           {measured ? n.timeMs != null && ms(n.timeMs) : n.cost != null && `cost ${num(n.cost)}`}
         </span>
-        <span className="flex w-28 shrink-0 items-center gap-1.5" title={n.share == null ? undefined : `This step's own part of the ${measured ? "time" : "cost"}`}>
+        <span className="hidden w-28 shrink-0 items-center @[560px]:flex gap-1.5" title={n.share == null ? undefined : `This step's own part of the ${measured ? "time" : "cost"}`}>
           {n.share != null && (
             <>
               <span className="mt-px h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3">
@@ -111,7 +111,7 @@ function Step({ n, depth, slowest, measured }: { n: PlanNode; depth: number; slo
         </span>
       </div>
       {open && (
-        <dl className="mb-1 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-0.5 text-[11px]" style={{ paddingLeft: 36 + depth * 18 }}>
+        <dl className="mb-1 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-0.5 text-2xs" style={{ paddingLeft: 36 + depth * 18 }}>
           {n.extra.map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-fg-subtle">{k}</dt>

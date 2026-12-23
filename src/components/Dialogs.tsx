@@ -136,7 +136,7 @@ export function AuthPromptDialog() {
         }}
       >
         <div className="flex items-start gap-3 text-sm text-fg-muted">
-          <KeyRound size={18} className="mt-0.5 shrink-0 text-accent" />
+          <KeyRound size={18} className="mt-0.5 shrink-0 text-accent-fg" />
           {p.local ? (
             <span>
               Needed to connect to <b className="text-fg">{p.host}</b>. Asked by Shellport on this computer; the password goes only to your password manager and is forgotten when the vault locks.
@@ -271,17 +271,17 @@ export function UnlockDialog() {
 export function Toasts() {
   const { toasts, dismissToast } = useApp();
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-96 flex-col gap-2">
+    <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2" role="status">
       {toasts.map((t) => (
         <div
           key={t.id}
           onClick={() => dismissToast(t.id)}
           className={
-            "pointer-events-auto cursor-pointer rounded-lg border px-3 py-2 text-sm shadow-xl " +
+            "pointer-events-auto cursor-pointer rounded-lg border px-3 py-2 text-sm shadow-xl break-words " +
             (t.kind === "error"
-              ? "border-danger/40 bg-[#2a1219] text-red-200"
+              ? "border-danger/50 bg-[color-mix(in_srgb,var(--color-danger)_12%,var(--color-surface-1))] text-danger"
               : t.kind === "success"
-                ? "border-ok/40 bg-[#10241a] text-green-200"
+                ? "border-ok/50 bg-[color-mix(in_srgb,var(--color-ok)_12%,var(--color-surface-1))] text-ok"
                 : "border-border bg-surface-2 text-fg")
           }
         >

@@ -149,7 +149,7 @@ function RunDialogInner({ initial }: { initial: { hostIds?: string[]; command?: 
             <div className="flex items-center justify-between text-xs font-medium text-fg-muted">
               <span>Hosts ({chosen.length} chosen)</span>
               {picked.size > 0 && (
-                <button className="text-accent hover:underline" onClick={() => toggle([...picked], false)}>
+                <button className="cursor-pointer rounded px-1.5 py-0.5 text-accent-fg hover:bg-surface-3" onClick={() => toggle([...picked], false)}>
                   Clear
                 </button>
               )}

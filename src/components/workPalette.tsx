@@ -1,4 +1,5 @@
-import { Activity, ArrowDownUp, ArrowLeftRight, Columns2, Download, EyeOff, FolderOpen, History, LayoutGrid, Play, Radio, Rows2, ScrollText, SquareTerminal } from "lucide-react";
+import { Activity, ArrowDownUp, ArrowLeftRight, Columns2, Download, EyeOff, FolderOpen, History, LayoutGrid, Moon, Play, Radio, Rows2, ScrollText, SquareTerminal, Sun } from "lucide-react";
+import { currentTheme } from "../lib/theme";
 import { toggleStreamer } from "./Privacy";
 import { registerPaletteSource, type PaletteItem } from "../lib/palette";
 import { commandAppliesTo } from "../lib/panes";
@@ -103,6 +104,10 @@ registerPaletteSource("work", () => {
   items.push(
     app("run", "Run a command on several hosts…", <Play size={I} />, () => s.setRunDialog({ hostIds: [] }), "multi broadcast execute parallel"),
     app("streamer", useApp.getState().settings?.streamerMode ? "Turn off streamer mode" : "Turn on streamer mode", <EyeOff size={I} />, () => void toggleStreamer(), "privacy hide screen share redact"),
+    app("theme", currentTheme() === "dark" ? "Use the light theme" : "Use the dark theme", currentTheme() === "dark" ? <Sun size={I} /> : <Moon size={I} />, () => {
+      const { settings, saveSettings } = useApp.getState();
+      if (settings) void saveSettings({ ...settings, appearance: currentTheme() === "dark" ? "light" : "dark" }, true);
+    }, "appearance dark light mode color"),
     app("commands", "Commands library", <ScrollText size={I} />, () => s.openTab({ kind: "commands", title: "Commands" }, { unique: true }), "snippets saved"),
     app("newcmd", "Save workspace (open terminals)…", <LayoutGrid size={I} />, () => s.openTab({ kind: "commands", title: "Commands" }, { unique: true }), "layout"),
     app("saveout", "Save terminal output…", <Download size={I} />, saveTerminalOutput, "scrollback export log file"),

@@ -362,7 +362,7 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
       {/* Schema tree */}
       {treeOpen && (
         <>
-          <aside className="flex shrink-0 flex-col bg-surface-1" style={{ width: treeW }}>
+          <aside className="flex max-w-[40%] shrink-0 flex-col bg-surface-1" style={{ width: treeW }}>
             <div className="flex h-10 items-center gap-1 border-b border-border px-2">
               <Database size={14} className="ml-1 shrink-0 text-fg-muted" />
               <div className="min-w-0 flex-1 truncate text-xs font-medium" title={conn?.serverVersion}>
@@ -382,7 +382,7 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                   onKeyDown={(e) => e.key === "Escape" && setFilter("")}
-                  placeholder="Filter tables, views, functions"
+                  placeholder="Filter" aria-label="Filter tables, views and functions" title="Filter tables, views and functions"
                   className="h-7 w-full rounded-md border border-border bg-surface-0 pl-7 pr-6 text-xs text-fg outline-none placeholder:text-fg-subtle focus:border-accent"
                 />
                 {filter && (
@@ -428,7 +428,7 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
       {/* Editor + results */}
       <div ref={mainRef} className="flex min-w-0 flex-1 flex-col">
         <div
-          className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-2"
+          className="relative flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-2 py-1"
           style={profile.color ? { boxShadow: `inset 0 2px 0 ${profile.color}` } : undefined}
         >
           {!treeOpen && (
@@ -454,7 +454,7 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
               ))}
             </Select>
           </label>
-          <IconButton title={`${wrap ? "Don't wrap" : "Wrap"} long lines (Alt+Z)`} aria-pressed={wrap} className={clsx(wrap && "text-accent")} onClick={() => setWrap(!wrap)}>
+          <IconButton title={`${wrap ? "Don't wrap" : "Wrap"} long lines (Alt+Z)`} aria-pressed={wrap} className={clsx(wrap && "text-accent-fg")} onClick={() => setWrap(!wrap)}>
             <WrapText size={14} />
           </IconButton>
           {tx !== "idle" && conn && (
@@ -480,7 +480,7 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
           {conn?.production && <ProdBadge />}
           {conn?.safety === "read-only" && (
             <span
-              className="flex shrink-0 items-center gap-1 rounded bg-surface-3 px-1.5 py-0.5 text-[11px] text-fg-muted"
+              className="flex shrink-0 items-center gap-1 rounded bg-surface-3 px-1.5 py-0.5 text-2xs text-fg-muted"
               title={engine?.file && profile.viaHostId ? "A copy of the file on the server, made when you connected. Reconnect to fetch it again." : "This connection refuses writes"}
             >
               <Lock size={11} /> {engine?.file && profile.viaHostId ? "Read-only copy" : "Read-only"}
@@ -488,7 +488,7 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
           )}
           <span className={clsx("flex min-w-0 items-center gap-1.5 truncate text-xs", conn ? "text-fg-subtle" : "text-fg-muted")}>
             <span className={clsx("h-2 w-2 shrink-0 rounded-full", conn ? "bg-ok" : connecting ? "bg-warn" : "bg-fg-subtle")} />
-            <span className="truncate">{conn ? conn.serverVersion : connecting ? "Connecting…" : "Not connected"}</span>
+            <span className="truncate" title={conn?.serverVersion}>{conn ? conn.serverVersion.replace(/\s*\(.*$/, "") : connecting ? "Connecting…" : "Not connected"}</span>
           </span>
         </div>
 
@@ -692,7 +692,7 @@ export function DbView({ tabId, dbId, active }: { tabId: string; dbId: string; a
 }
 
 function Kbd({ children }: { children: React.ReactNode }) {
-  return <kbd className="mx-0.5 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-fg-muted">{children}</kbd>;
+  return <kbd className="mx-0.5 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-2xs text-fg-muted">{children}</kbd>;
 }
 
 
@@ -846,7 +846,7 @@ function TreeNode({ n, depth }: { n: SchemaNode; depth: number }) {
           {n.name}
         </span>
         {(n.detail || n.system) && (
-          <span className="ml-auto min-w-0 truncate pl-2 text-right text-[11px] text-fg-subtle" title={n.detail ?? undefined}>
+          <span className="ml-auto min-w-0 truncate pl-2 text-right text-2xs text-fg-subtle" title={n.detail ?? undefined}>
             {n.detail ?? "system"}
           </span>
         )}
@@ -917,12 +917,12 @@ function QueryHistory({ dbId, onPick }: { dbId: string; onPick: (sql: string) =>
     };
   }, [open, dbId]);
   return (
-    <div ref={boxRef} className="relative">
+    <div ref={boxRef}>
       <Button size="sm" variant="ghost" onClick={() => setOpen(!open)} title="Recent queries on this database" aria-expanded={open}>
         <History size={13} /> History
       </Button>
       {open && (
-        <div className="absolute left-0 top-full z-30 mt-1 max-h-96 w-[34rem] overflow-y-auto rounded-lg border border-border bg-surface-2 py-1 shadow-2xl">
+        <div className="absolute inset-x-2 top-full z-30 mt-1 max-h-96 max-w-[34rem] overflow-y-auto rounded-lg border border-border bg-surface-2 py-1 shadow-2xl">
           {items.length === 0 ? (
             <div className="px-3 py-2 text-xs text-fg-subtle">No queries yet. Queries you run here are kept on this machine.</div>
           ) : (
@@ -938,7 +938,7 @@ function QueryHistory({ dbId, onPick }: { dbId: string; onPick: (sql: string) =>
               >
                 <span className={clsx("mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full", e.ok ? "bg-ok" : "bg-danger")} />
                 <span className="min-w-0 flex-1 truncate font-mono text-xs">{e.detail.replace(/\s+/g, " ")}</span>
-                <span className="shrink-0 text-[11px] tabular-nums text-fg-subtle">{when(e.at)}</span>
+                <span className="shrink-0 text-2xs tabular-nums text-fg-subtle">{when(e.at)}</span>
               </button>
             ))
           )}

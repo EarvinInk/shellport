@@ -148,7 +148,7 @@ export function PanesView({ tab, active }: { tab: TermTab; active: boolean }) {
                 <IconButton title="Split down" className="h-6 w-6" onClick={() => splitTab(tab.id, "col", undefined, id)}>
                   <Rows2 size={13} />
                 </IconButton>
-                <IconButton title={monitor ? "Hide system monitor" : "System monitor"} className={clsx("h-6 w-6", monitor && "text-accent")} onClick={() => (focus(id), useApp.getState().toggleMonitor(tab.id))}>
+                <IconButton title={monitor ? "Hide system monitor" : "System monitor"} className={clsx("h-6 w-6", monitor && "text-accent-fg")} onClick={() => (focus(id), useApp.getState().toggleMonitor(tab.id))}>
                   <Activity size={13} />
                 </IconButton>
                 {many && (

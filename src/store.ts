@@ -109,7 +109,8 @@ interface AppStore {
   refreshVault: () => Promise<void>;
   refreshSecrets: () => Promise<void>;
   loadSettings: () => Promise<void>;
-  saveSettings: (s: Settings) => Promise<void>;
+  /** `quiet`: no notice, for changes that show at once. */
+  saveSettings: (s: Settings, quiet?: boolean) => Promise<void>;
   toast: (text: string, kind?: Toast["kind"]) => void;
   error: (e: unknown) => void;
   dismissToast: (id: number) => void;
@@ -388,10 +389,10 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
   loadSettings: async () => set({ settings: await api.settingsGet() }),
-  saveSettings: async (s) => {
+  saveSettings: async (s, quiet) => {
     try {
       set({ settings: await api.settingsSave(s) });
-      get().toast("Settings saved", "success");
+      if (!quiet) get().toast("Settings saved", "success");
     } catch (e) {
       get().error(e);
     }

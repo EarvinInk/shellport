@@ -28,6 +28,7 @@ import { api, errMsg, formatBytes } from "../lib/ipc";
 import type { ContainerInfo, DockerAction, EndpointInfo, ImageInfo } from "../lib/types";
 import { useApp } from "../store";
 import { MultiLogsView, NetworksPanel, PullDialog, SystemPanel, VolumesPanel } from "./DockerAdmin";
+import { useWidth } from "../lib/useWidth";
 
 export { MultiLogsView };
 
@@ -80,21 +81,22 @@ function PortChips({ ports }: { ports: string[] }) {
         <span
           key={p.label}
           className={clsx(
-            "rounded px-1.5 py-0.5 font-mono text-[11px] leading-none",
-            p.published ? "bg-sky-500/10 text-sky-300" : "bg-surface-3 text-fg-subtle",
+            "rounded px-1.5 py-0.5 font-mono text-2xs leading-none",
+            p.published ? "bg-info/10 text-info" : "bg-surface-3 text-fg-subtle",
           )}
         >
           {p.label}
           {p.local && <span className="ml-1 text-fg-subtle">local</span>}
         </span>
       ))}
-      {list.length > shown.length && <span className="px-1 text-[11px] text-fg-subtle">+{list.length - shown.length}</span>}
+      {list.length > shown.length && <span className="px-1 text-2xs text-fg-subtle">+{list.length - shown.length}</span>}
     </div>
   );
 }
 
 function Menu({ items }: { items: { label: string; icon: React.ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean }[] }) {
   const [open, setOpen] = useState(false);
+  const [up, setUp] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -104,11 +106,14 @@ function Menu({ items }: { items: { label: string; icon: React.ReactNode; onClic
   }, [open]);
   return (
     <div className="relative" ref={ref}>
-      <IconButton title="More actions" onClick={() => setOpen((o) => !o)} className={open ? "bg-surface-3 text-fg" : ""}>
+      <IconButton title="More actions" onClick={() => {
+          setUp(ref.current!.getBoundingClientRect().bottom + items.length * 32 + 16 > window.innerHeight);
+          setOpen((o) => !o);
+        }} className={open ? "bg-surface-3 text-fg" : ""}>
         <MoreHorizontal size={15} />
       </IconButton>
       {open && (
-        <div className="absolute right-0 top-8 z-20 w-44 overflow-hidden rounded-lg border border-border bg-surface-2 py-1 shadow-2xl">
+        <div className={clsx("absolute right-0 z-20 w-44", up ? "bottom-8" : "top-8", "overflow-hidden rounded-lg border border-border bg-surface-2 py-1 shadow-2xl")}>
           {items.map((it) => (
             <button
               key={it.label}
@@ -138,6 +143,9 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
   const [containers, setContainers] = useState<ContainerInfo[]>([]);
   const [images, setImages] = useState<ImageInfo[]>([]);
   const [tab, setTab] = useState<DockerTab>("containers");
+  // Narrow windows drop the image and port columns instead of squeezing the name.
+  const [bodyRef, bodyW] = useWidth<HTMLDivElement>();
+  const cols = { image: bodyW >= 760, ports: bodyW >= 620 };
   const [pulling, setPulling] = useState(false);
   const [rmImage, setRmImage] = useState<ImageInfo | null>(null);
   const [projectBusy, setProjectBusy] = useState<Record<string, string>>({});
@@ -244,13 +252,13 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
     <div className="flex h-full flex-col">
       {/* Header */}
       <div className="border-b border-border px-5 pb-3 pt-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent/15 text-accent">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent-fg">
             <Box size={18} />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 whitespace-nowrap">
             <div className="flex items-center gap-2">
-              <span className="text-base font-semibold">{endpointName}</span>
+              <span className="truncate text-base font-semibold" title={endpointName}>{endpointName}</span>
               {info && <Badge tone="info">{info.mode === "local" ? "local socket" : info.mode === "ssh-socket" ? "SSH tunnel" : "SSH · docker CLI"}</Badge>}
             </div>
             <div className="text-xs text-fg-subtle">
@@ -271,7 +279,7 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
               <button
                 key={t}
                 onClick={() => setTab(t)}
-                className={clsx("rounded-md px-3.5 py-1.5 capitalize cursor-pointer", tab === t ? "bg-surface-4 text-fg shadow" : "text-fg-muted hover:text-fg")}
+                className={clsx("rounded-md px-3 py-1.5 capitalize cursor-pointer", tab === t ? "bg-surface-4 text-fg shadow" : "text-fg-muted hover:text-fg")}
               >
                 {t}
               </button>
@@ -281,8 +289,8 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
           </IconButton>
         </div>
-        <div className="mt-3 flex items-center gap-4">
-          <div className="relative w-80">
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="relative w-80 min-w-40 shrink">
             <Search size={14} className="absolute left-3 top-2.5 text-fg-subtle" />
             <Input className="pl-8" placeholder={tab === "containers" ? "Filter by name, image or project" : `Filter ${tab}`} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
@@ -310,7 +318,7 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
       </div>
 
       {/* Body */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={bodyRef} className="@container min-h-0 flex-1 overflow-y-auto">
         {err ? (
           <Empty icon={<Box size={32} />} title={`${engine} unavailable`}>
             <div className="mb-3 whitespace-pre-wrap">{err}</div>
@@ -338,17 +346,17 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
             <table className="w-full table-fixed text-sm">
               <colgroup>
                 <col />
-                <col className="w-[22%]" />
-                <col className="w-44" />
-                <col className="w-48" />
+                {cols.image && <col className="w-[22%]" />}
+                <col className="w-40" />
+                {cols.ports && <col className="w-48" />}
                 <col className="w-40" />
               </colgroup>
-              <thead className="sticky top-0 z-10 bg-surface-0 text-left text-[11px] uppercase tracking-wider text-fg-subtle shadow-[0_1px_0_var(--color-border)]">
+              <thead className="sticky top-0 z-10 bg-surface-0 text-left text-2xs uppercase tracking-wider text-fg-subtle shadow-[0_1px_0_var(--color-border)]">
                 <tr>
                   <th className="py-2.5 pl-5 font-medium">Container</th>
-                  <th className="px-3 font-medium">Image</th>
+                  {cols.image && <th className="px-3 font-medium">Image</th>}
                   <th className="px-3 font-medium">Status</th>
-                  <th className="px-3 font-medium">Ports</th>
+                  {cols.ports && <th className="px-3 font-medium">Ports</th>}
                   <th className="pr-5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
@@ -360,11 +368,11 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
                     <GroupRows key={project || "_"}>
                       {project && (
                         <tr className="cursor-pointer select-none bg-surface-1 hover:bg-surface-2" onClick={() => toggleGroup(project)}>
-                          <td colSpan={5} className="py-2 pl-4 pr-5">
+                          <td colSpan={3 + Number(cols.image) + Number(cols.ports)} className="py-2 pl-4 pr-5">
                             <div className="flex items-center gap-2">
                               {isCollapsed ? <ChevronRight size={14} className="text-fg-subtle" /> : <ChevronDown size={14} className="text-fg-subtle" />}
                               <Layers size={13} className="text-fg-subtle" />
-                              <span className="text-[13px] font-medium">{project}</span>
+                              <span className="text-sm font-medium">{project}</span>
                               <span className={clsx("text-xs", up === list.length ? "text-ok" : up === 0 ? "text-fg-subtle" : "text-warn")}>
                                 {projectBusy[project] ? `${projectBusy[project]}…` : `${up}/${list.length} running`}
                               </span>
@@ -400,6 +408,7 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
                           <ContainerRow
                             key={c.id}
                             c={c}
+                            cols={cols}
                             indent={!!project}
                             busy={busy[c.id]}
                             onAction={(a) => (a === "remove" ? setConfirmRm(c) : act(c, a))}
@@ -430,15 +439,15 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
           <table className="w-full table-fixed text-sm">
             <colgroup>
               <col />
-              <col className="w-36" />
+              <col className="hidden w-36 @[620px]:table-column" />
+              <col className="w-24" />
               <col className="w-28" />
-              <col className="w-32" />
-              <col className="w-20" />
+              <col className="w-16" />
             </colgroup>
-            <thead className="sticky top-0 z-10 bg-surface-0 text-left text-[11px] uppercase tracking-wider text-fg-subtle shadow-[0_1px_0_var(--color-border)]">
+            <thead className="sticky top-0 z-10 bg-surface-0 text-left text-2xs uppercase tracking-wider text-fg-subtle shadow-[0_1px_0_var(--color-border)]">
               <tr>
                 <th className="py-2.5 pl-5 font-medium">Repository : tag</th>
-                <th className="px-3 font-medium">Image ID</th>
+                <th className="hidden px-3 font-medium @[620px]:table-cell">Image ID</th>
                 <th className="px-3 text-right font-medium">Size</th>
                 <th className="px-3 text-right font-medium">Created</th>
                 <th className="pr-5 text-right font-medium" />
@@ -447,7 +456,7 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
             <tbody>
               {filteredImages.map((i) => (
                 <tr key={i.id} className="border-b border-border/50 hover:bg-surface-2">
-                  <td className="truncate py-2.5 pl-5">
+                  <td className="truncate py-2.5 pl-5" title={i.tags.join("\n")}>
                     {i.tags.length && i.tags[0] !== "<none>:<none>" ? (
                       i.tags.map((t) => {
                         const k = t.lastIndexOf(":");
@@ -462,7 +471,7 @@ export function DockerView({ endpoint, active }: { endpoint: string; active: boo
                       <span className="text-fg-subtle">&lt;untagged&gt;</span>
                     )}
                   </td>
-                  <td className="px-3 font-mono text-xs text-fg-muted">{i.id.replace("sha256:", "").slice(0, 12)}</td>
+                  <td className="hidden px-3 font-mono text-xs text-fg-muted @[620px]:table-cell">{i.id.replace("sha256:", "").slice(0, 12)}</td>
                   <td className="px-3 text-right text-fg-muted">{i.size ? formatBytes(i.size) : "—"}</td>
                   <td className="px-3 text-right text-fg-muted">{i.created ? new Date(i.created * 1000).toLocaleDateString() : "—"}</td>
                   <td className="pr-5">
@@ -547,6 +556,7 @@ function GroupRows({ children }: { children: React.ReactNode }) {
 
 function ContainerRow({
   c,
+  cols,
   indent,
   busy,
   onAction,
@@ -556,6 +566,7 @@ function ContainerRow({
   onCopyId,
 }: {
   c: ContainerInfo;
+  cols: { image: boolean; ports: boolean };
   indent: boolean;
   busy?: string;
   onAction: (a: DockerAction) => void;
@@ -574,13 +585,14 @@ function ContainerRow({
         <div className="flex items-center gap-3">
           {busy ? <Loader2 size={10} className="shrink-0 animate-spin text-fg-muted" /> : <span className={clsx("h-2 w-2 shrink-0 rounded-full", DOT[tone])} />}
           <div className="min-w-0">
-            <div className="truncate font-medium" title={c.name}>
+            <div className="truncate font-medium" title={cols.image && cols.ports ? c.name : `${c.name}\n${c.image}\n${c.ports.join("\n")}`}>
               {c.name}
             </div>
-            <div className="font-mono text-[11px] text-fg-subtle">{c.id.slice(0, 12)}</div>
+            <div className="font-mono text-2xs text-fg-subtle">{c.id.slice(0, 12)}</div>
           </div>
         </div>
       </td>
+      {cols.image && (
       <td className="truncate px-3 text-fg-muted" title={c.image}>
         {imgTag > 0 ? (
           <>
@@ -591,17 +603,20 @@ function ContainerRow({
           c.image
         )}
       </td>
+      )}
       <td className="px-3">
-        <div className={clsx("text-[13px]", tone === "ok" ? "text-fg" : tone === "bad" ? "text-danger/90" : tone === "warn" ? "text-warn" : "text-fg-muted")}>
+        <div className={clsx("text-sm", tone === "ok" ? "text-fg" : tone === "bad" ? "text-danger/90" : tone === "warn" ? "text-warn" : "text-fg-muted")}>
           {busy ? `${busy}…` : c.state.charAt(0).toUpperCase() + c.state.slice(1)}
         </div>
-        <div className="truncate text-[11px] text-fg-subtle" title={c.status}>
+        <div className="truncate text-2xs text-fg-subtle" title={c.status}>
           {c.status}
         </div>
       </td>
-      <td className="px-3">
-        <PortChips ports={c.ports} />
-      </td>
+      {cols.ports && (
+        <td className="px-3">
+          <PortChips ports={c.ports} />
+        </td>
+      )}
       <td className="pr-5">
         <div className="flex items-center justify-end gap-0.5">
           {isRunning || isPaused ? (

@@ -245,6 +245,7 @@ export const api = {
     invoke<string>("docker_logs_multi", { endpoint, containers, tail, timestamps, follow, onEvent }),
 
   // settings
+  systemDark: () => invoke<boolean>("system_dark"),
   systemInfo: () => invoke<SystemInfo>("system_info"),
   settingsGet: () => invoke<Settings>("settings_get"),
   sessionLoad: () => invoke<unknown>("session_load"),

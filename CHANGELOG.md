@@ -26,16 +26,25 @@ All notable changes to Shellport are listed here. Versions follow [semantic vers
 - **Passwords from a password manager**: read a host or database password, or a key's passphrase, from the system keyring, `pass`, KeePassXC, Bitwarden or 1Password each time you connect.
 - **Algorithm presets** per host: Secure, Compatible (for old routers and appliances) or a custom choice with risk labels. When a server has no algorithm in common, the message says what it offers.
 - **Streamer mode** (Settings or the palette): covers addresses, host names and user names on screen, in lists, terminals, editors, form fields and tooltips, for screen sharing and recordings.
+- **Light theme**, for the whole app. By default it follows your desktop, also when that switches while Shellport is open; or choose light or dark in Settings or from the palette. Terminals follow along unless you chose a color set for them.
+- **Interface size** from 80% to 200% (Settings).
 - **Diagnostic report** for bug reports (Settings): your system, settings and recent messages, with addresses and names replaced. You see it before you save or copy it, and nothing is sent.
 - **Clipboard writes from terminal programs** (OSC 52) can be allowed one at a time: Shellport shows the text and asks. Off by default.
 - The licenses of all third-party software included in Shellport are listed in `THIRD_PARTY_LICENSES.md`, installed with the app and attached to each release.
 
 ### Changed
+- Small text is larger and stands out more from its background, in every screen.
+- Settings are grouped by subject, and the save bar appears only when something changed. The welcome screen has buttons to add or import hosts.
+- In narrow windows, toolbars wrap and tables drop their less important columns instead of overlapping. The buttons beside the tabs stay in place when many tabs are open, and the active tab scrolls into view.
+- A click outside a dialog no longer closes it once you have typed something in it.
 - Stopping a port forward also closes the connections open through it.
 - Copied vault secrets go straight to the clipboard without passing through the window, and are cleared after 30 seconds only if they are still there.
 - Hosts files (JSON or CSV) never carry commands to run, password manager entries, or agent and X11 forwarding. Restoring a backup lists the programs its hosts would run on this computer.
 
 ### Fixed
+- Text in scrolling areas looked bolder than the rest.
+- Typing right after a dialog opened could go to the terminal behind it.
+- The split buttons covered *Close* in the terminal's search box, and long menus could run off the screen.
 - Letters typed quickly in the SQL, file and notes editors could disappear.
 - *Run* and *Explain* right after typing could use the SQL from just before the last change. They now always use what the editor shows.
 

@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import clsx from "clsx";
-import { ArrowDownUp, ArrowLeftRight, Box, Columns2, Database, History, ScrollText, Search, FolderOpen, PanelLeftClose, PanelLeftOpen, Lock, LockOpen, Play, Plus, Server, Settings as SettingsIcon, ShieldCheck, SquareTerminal, Terminal, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowDownUp, ArrowLeftRight, Box, Columns2, Database, FileText, History, ScrollText, Search, FolderOpen, PanelLeftClose, PanelLeftOpen, Lock, LockOpen, Play, Plus, Server, Settings as SettingsIcon, ShieldCheck, SquareTerminal, Terminal, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { AuthPromptDialog, HostKeyDialog, Toasts, UnlockDialog, useAppErrors } from "./components/Dialogs";
 import { DatabasesSidebar } from "./components/DatabasesSidebar";
 import { CommandPalette } from "./components/CommandPalette";
@@ -20,9 +20,10 @@ import { HostEditor } from "./components/HostEditor";
 import { endpointHost } from "./lib/endpoint";
 import { DockerSidebar, HostsSidebar } from "./components/HostsSidebar";
 import { ImportDialog } from "./components/ImportDialog";
-import { Empty, ProdBadge } from "./components/ui";
+import { Button, Empty, ProdBadge } from "./components/ui";
 import { StreamerMode } from "./components/Privacy";
 import { api } from "./lib/ipc";
+import { applyTheme } from "./lib/theme";
 import { onWindowFocus } from "./lib/windowFocus";
 import { paneHosts, useApp, type Tab } from "./store";
 import { DbView } from "./views/DbView";
@@ -47,6 +48,8 @@ function TabIcon({ t }: { t: Tab }) {
       return <History size={s} />;
     case "sftp":
       return <FolderOpen size={s} />;
+    case "edit":
+      return <FileText size={s} />;
     case "docker":
     case "logs":
     case "exec":
@@ -169,6 +172,24 @@ export default function App() {
     return () => clearTimeout(t);
   }, [tabs, activeTab, sessionReady]);
 
+  // Keep the active tab in view when there are more than fit.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    strip.current?.querySelector(`[data-tab="${activeTab}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeTab, tabs.length]);
+
+  // Light or dark: the saved choice, or what the desktop prefers.
+  const appearance = useApp((s) => s.settings?.appearance);
+  const systemDark = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!appearance) return;
+    const show = (dark: boolean) => applyTheme(appearance, (systemDark.current = dark));
+    if (systemDark.current !== null) show(systemDark.current);
+    else api.systemDark().then(show, () => show(true));
+    const un = listen<boolean>("system-theme", (e) => show(e.payload));
+    return () => void un.then((f) => f());
+  }, [appearance]);
+
   // Mount a tab's content only once it has been shown, so restored tabs connect lazily.
   const [visited, setVisited] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -209,7 +230,7 @@ export default function App() {
   return (
     <div className="flex h-full">
       {/* Rail */}
-      <nav className="flex w-12 flex-col items-center gap-1 border-r border-border bg-surface-1 py-2">
+      <nav className="flex w-12 shrink-0 flex-col overflow-y-auto [scrollbar-width:none] items-center gap-1 border-r border-border bg-surface-1 py-2">
         <img src="/logo.svg" alt="Shellport" className="mb-2 h-9 w-9" draggable={false} />
         <RailButton title="Hosts" active={!sidebarCollapsed && sidebar === "hosts"} onClick={() => (!sidebarCollapsed && sidebar === "hosts" ? toggleSidebar() : setSidebar("hosts"))}>
           <Server size={18} />
@@ -253,12 +274,12 @@ export default function App() {
 
       {/* Sidebar */}
       {!sidebarCollapsed && (
-        <aside className="w-72 shrink-0 border-r border-border bg-surface-1">{sidebar === "hosts" ? <HostsSidebar /> : sidebar === "databases" ? <DatabasesSidebar /> : <DockerSidebar />}</aside>
+        <aside className="w-72 shrink-0 max-[1000px]:w-60 border-r border-border bg-surface-1">{sidebar === "hosts" ? <HostsSidebar /> : sidebar === "databases" ? <DatabasesSidebar /> : <DockerSidebar />}</aside>
       )}
 
       {/* Workspace */}
       <main className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-9 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-border bg-surface-1 px-1">
+        <div className="@container flex h-9 shrink-0 items-end gap-0.5 border-b border-border bg-surface-1 px-1">
           <button
             title={sidebarCollapsed ? "Show sidebar (Ctrl+Shift+B)" : "Hide sidebar (Ctrl+Shift+B)"}
             aria-label={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
@@ -267,9 +288,22 @@ export default function App() {
           >
             {sidebarCollapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
           </button>
+          {/* Only the tabs scroll; the buttons beside them stay in reach. */}
+          <div
+            ref={strip}
+            role="tablist"
+            className="flex min-w-0 items-end gap-0.5 overflow-x-auto [scrollbar-width:none]"
+            onWheel={(e) => {
+              if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY;
+            }}
+          >
           {tabs.map((t) => (
             <div
               key={t.id}
+              role="tab"
+              aria-selected={t.id === activeTab}
+              data-tab={t.id}
+              title={t.title}
               style={tabColor(t) ? { boxShadow: `inset 0 2px 0 ${tabColor(t)}` } : undefined}
               onMouseDown={(e) => {
                 if (e.button === 1) {
@@ -289,7 +323,7 @@ export default function App() {
               {tabActivity[t.id] && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" title="New output" aria-label="New output" />}
               {tabProduction(t) && <ProdBadge />}
               <button
-                className="rounded p-0.5 opacity-50 hover:bg-surface-4 hover:opacity-100 cursor-pointer"
+                className="-mr-1 rounded p-1 opacity-60 hover:bg-surface-4 hover:opacity-100 cursor-pointer"
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={() => closeTab(t.id)}
                 aria-label="Close tab"
@@ -298,6 +332,7 @@ export default function App() {
               </button>
             </div>
           ))}
+          </div>
           <button
             title="New local terminal (Ctrl+Shift+T)"
             aria-label="New local terminal"
@@ -316,13 +351,22 @@ export default function App() {
             className="mb-1 mr-1 flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs text-fg-muted hover:bg-surface-3 hover:text-fg cursor-pointer"
             onClick={() => useApp.getState().setPaletteOpen(true)}
           >
-            <Search size={13} /> <kbd className="font-mono text-[10px] text-fg-subtle">Ctrl+Shift+P</kbd>
+            <Search size={13} /> <kbd className="hidden font-mono text-2xs text-fg-subtle @[640px]:inline">Ctrl+Shift+P</kbd>
           </button>
         </div>
         <div className="relative min-h-0 flex-1">
           {tabs.length === 0 && (
             <Empty icon={<img src="/logo.svg" alt="" className="h-14 w-14" draggable={false} />} title="Welcome to Shellport">
-              Double-click a host to connect, open a local terminal with Ctrl+Shift+T, or manage containers from the Docker panel.
+              <p>Double-click a host to connect, or press Ctrl+Shift+P to find anything.</p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Button variant="primary" onClick={() => useApp.getState().setHostEditor("new")}>
+                  <Plus size={14} /> Add a host
+                </Button>
+                <Button onClick={() => useApp.getState().setImportOpen(true)}>Import hosts…</Button>
+                <Button onClick={() => openTab({ kind: "local", title: "Local" })}>
+                  <Terminal size={14} /> Local terminal
+                </Button>
+              </div>
             </Empty>
           )}
           {tabs.map((t) => (
@@ -382,7 +426,7 @@ function RailButton({ title, active, onClick, children }: { title: string; activ
       aria-label={title}
       onClick={onClick}
       className={clsx(
-        "flex h-9 w-9 items-center justify-center rounded-lg cursor-pointer",
+        "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg cursor-pointer",
         active ? "bg-surface-3 text-fg" : "text-fg-muted hover:bg-surface-3 hover:text-fg",
       )}
     >
@@ -403,7 +447,7 @@ function TunnelsButton() {
       className="mb-1 mr-1 flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs text-fg-muted hover:bg-surface-3 hover:text-fg cursor-pointer"
       onClick={() => useApp.getState().setTunnelsOpen(true)}
     >
-      <ArrowLeftRight size={13} className={n ? "text-accent" : ""} />
+      <ArrowLeftRight size={13} className={n ? "text-accent-fg" : ""} />
       {n > 0 ? `${n} tunnel${n === 1 ? "" : "s"}` : "Tunnels"}
     </button>
   );
@@ -421,7 +465,7 @@ function TransfersButton() {
       className="mb-1 mr-1 flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs text-fg-muted hover:bg-surface-3 hover:text-fg cursor-pointer"
       onClick={() => useApp.getState().setTransfersOpen(true)}
     >
-      <ArrowDownUp size={13} className={n ? "text-accent" : ""} />
+      <ArrowDownUp size={13} className={n ? "text-accent-fg" : ""} />
       {n > 0 ? `${n} transfer${n === 1 ? "" : "s"}` : "Transfers"}
     </button>
   );

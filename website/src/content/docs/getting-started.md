@@ -48,4 +48,4 @@ Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> for the command palette: any
 
 ## 9. Make it yours
 
-Theme, font, cursor, auto-lock time and more are under **Settings** (gear icon). From there you can also make an encrypted **backup** to move everything to another computer.
+Light or dark theme (your desktop's by default), interface size, font, cursor, auto-lock time and more are under **Settings** (gear icon). From there you can also make an encrypted **backup** to move everything to another computer.

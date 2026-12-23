@@ -95,7 +95,7 @@ export function BackupSection() {
   return (
     <section className="space-y-4">
       <div>
-        <h2 className="text-sm font-semibold">Backup & restore</h2>
+        <h2 className="text-base font-semibold">Backup & restore</h2>
         <p className="mt-1 text-xs text-fg-muted">
           One encrypted file with your hosts, database connections and settings, for moving to another machine or keeping a copy. It never leaves this computer unless you move it.
         </p>
@@ -196,7 +196,7 @@ export function BackupSection() {
             {summary.localCommands.length > 0 && (
               <div className="rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
                 New hosts in this backup run these programs on this computer when they connect. Restore it only if you know them:
-                <ul className="mt-1 max-h-32 overflow-y-auto font-mono text-[11px]">
+                <ul className="mt-1 max-h-32 overflow-y-auto font-mono text-2xs">
                   {summary.localCommands.map((c, i) => (
                     <li key={i} className="break-all">
                       {c}
