@@ -126,10 +126,10 @@ export function CommandsView() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 text-sm">
                       <span className="font-medium">{c.name}</span>
-                      {c.runOnConnect && <span className="rounded bg-accent/15 px-1.5 text-[10px] text-accent">on connect</span>}
+                      {c.runOnConnect && <span className="rounded bg-accent/15 px-1.5 text-2xs text-accent-fg">on connect</span>}
                       <span className="truncate text-xs text-fg-subtle">{scopeLabel(c)}</span>
                     </div>
-                    <pre className="mt-1 truncate font-mono text-xs text-fg-muted">{c.command}</pre>
+                    <pre title={c.command} className="mt-1 truncate font-mono text-xs text-fg-muted">{c.command}</pre>
                     {c.description && <div className="mt-0.5 text-xs text-fg-subtle">{c.description}</div>}
                   </div>
                   <div className="flex shrink-0 gap-0.5 opacity-60 group-hover:opacity-100">

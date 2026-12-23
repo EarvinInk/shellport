@@ -1885,7 +1885,20 @@ pub fn settings_save(
     settings.save(&state.settings_path)?;
     *state.settings.lock() = settings.clone();
     crate::tray::refresh(&app);
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || crate::appearance::apply(&handle));
     Ok(settings)
+}
+
+/// Whether the desktop is set to dark.
+#[tauri::command]
+pub async fn system_dark(app: AppHandle) -> CmdResult<bool> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(crate::appearance::system_dark());
+    })
+    .map_err(|e| anyhow!(e))?;
+    Ok(rx.await.map_err(|e| anyhow!(e))?)
 }
 
 // ---------- docker administration ----------

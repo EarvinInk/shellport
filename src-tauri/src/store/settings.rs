@@ -5,6 +5,11 @@ use std::path::Path;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// The app's colours: "system" (follow the desktop), "light" or "dark".
+    pub appearance: String,
+    /// Size of the whole interface in percent.
+    pub interface_scale: u16,
+    /// The terminal's colours; "auto" follows the app.
     pub theme: String,
     pub font_family: String,
     pub font_size: u16,
@@ -41,7 +46,9 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            theme: "shellport-dark".into(),
+            appearance: "system".into(),
+            interface_scale: 100,
+            theme: "auto".into(),
             font_family: "'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', monospace".into(),
             font_size: 14,
             scrollback: 10000,
@@ -66,10 +73,20 @@ impl Default for Settings {
 
 impl Settings {
     pub fn load(path: &Path) -> Settings {
-        std::fs::read(path)
+        let Some(raw) = std::fs::read(path)
             .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        else {
+            return Settings::default();
+        };
+        // Saved before there was a light theme: "shellport-dark" was the
+        // default then, so let it follow the app like the default does now.
+        let old = raw.get("appearance").is_none();
+        let mut s: Settings = serde_json::from_value(raw).unwrap_or_default();
+        if old && s.theme == "shellport-dark" {
+            s.theme = "auto".into();
+        }
+        s
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
@@ -78,5 +95,35 @@ impl Settings {
         }
         crate::paths::write_private(path, &serde_json::to_vec_pretty(self)?)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_files_follow_the_app_theme_but_keep_a_chosen_one() {
+        let dir = std::env::temp_dir().join(format!("shellport-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let load = |json: &str| {
+            std::fs::write(&path, json).unwrap();
+            Settings::load(&path)
+        };
+        let old = load(r#"{"theme":"shellport-dark","fontSize":17}"#);
+        assert_eq!(
+            (old.theme.as_str(), old.appearance.as_str()),
+            ("auto", "system")
+        );
+        assert_eq!((old.font_size, old.interface_scale), (17, 100));
+        assert_eq!(load(r#"{"theme":"dracula"}"#).theme, "dracula");
+        // Chosen since: stays dark in the light theme.
+        let new = load(r#"{"theme":"shellport-dark","appearance":"light"}"#);
+        assert_eq!(
+            (new.theme.as_str(), new.appearance.as_str()),
+            ("shellport-dark", "light")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

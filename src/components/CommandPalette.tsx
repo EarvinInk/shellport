@@ -120,7 +120,7 @@ export function CommandPalette() {
             className="h-12 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-fg-subtle"
             aria-controls="palette-list"
           />
-          <kbd className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-fg-subtle">Esc</kbd>
+          <kbd className="rounded border border-border px-1.5 py-0.5 font-mono text-2xs text-fg-subtle">Esc</kbd>
         </div>
         <div ref={listRef} id="palette-list" role="listbox" className="min-h-0 overflow-y-auto p-1.5">
           {results.length === 0 && <div className="px-3 py-6 text-center text-sm text-fg-subtle">No matches</div>}
@@ -129,7 +129,7 @@ export function CommandPalette() {
             lastGroup = it.group;
             return (
               <div key={it.id + i}>
-                {header && <div className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle">{header}</div>}
+                {header && <div className="px-2.5 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-fg-subtle">{header}</div>}
                 <button
                   data-i={i}
                   role="option"
@@ -139,15 +139,15 @@ export function CommandPalette() {
                   className={clsx("flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left cursor-pointer", i === sel ? "bg-accent/20 text-fg" : "text-fg-muted")}
                 >
                   <span className="shrink-0 text-fg-subtle">{it.icon}</span>
-                  <span className="min-w-0 flex-1 truncate text-sm text-fg">{it.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-fg" title={it.title}>{it.title}</span>
                   {it.production && <ProdBadge />}
-                  {it.subtitle && <span className="max-w-[45%] shrink truncate text-xs text-fg-subtle">{it.subtitle}</span>}
+                  {it.subtitle && <span className="max-w-[45%] shrink truncate text-xs text-fg-muted" title={it.subtitle}>{it.subtitle}</span>}
                 </button>
               </div>
             );
           })}
         </div>
-        <div className="flex gap-3 border-t border-border px-3 py-1.5 text-[11px] text-fg-subtle">
+        <div className="flex gap-3 border-t border-border px-3 py-1.5 text-2xs text-fg-subtle">
           <span>↑↓ choose</span>
           <span>Enter run</span>
           <span className="ml-auto">Most used first</span>

@@ -146,7 +146,7 @@ export function ActivityView({ hostId: initialHost, dbId: initialDb }: { hostId?
                         {e.durationMs != null && <span>{dur(e.durationMs)}</span>}
                       </div>
                       <button
-                        className="mt-0.5 flex w-full min-w-0 items-start gap-1 text-left"
+                        className="flex w-full min-w-0 cursor-pointer items-start gap-1 py-0.5 text-left"
                         onClick={() => setOpen({ ...open, [e.id]: !expanded })}
                         title={expanded ? "Show less" : "Show more"}
                       >
@@ -170,7 +170,7 @@ export function ActivityView({ hostId: initialHost, dbId: initialDb }: { hostId?
                         </div>
                       )}
                     </div>
-                    <div className="flex shrink-0 gap-0.5 opacity-0 group-hover:opacity-100">
+                    <div className="flex shrink-0 gap-0.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100">
                       {e.kind === "query" && e.dbId && (
                         <Button size="sm" variant="ghost" className="h-7" onClick={() => openQueryInEditor(e.dbId!, e.detail)}>
                           Open in editor

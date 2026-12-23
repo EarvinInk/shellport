@@ -157,7 +157,7 @@ Small items that ship alongside any milestone.
 |---|------|-----|------|
 | PL.1 | **Linux packages:** signed apt and rpm repositories, AUR, Flatpak, a Nix flake and arm64 builds. Update notices point to the package manager; only the AppImage offers an in-app update, verified with SHA-256 and opt-in. | [Voltius][voltius], [electerm][electerm], [Netcatty][netcatty]; [conghuahuadan][cg-sp] verifies updates. | M |
 | PL.2 ✅ | **Redaction, used twice:** streamer mode masks IP addresses, hostnames and usernames on screen; diagnostic export uses the same redaction for bug reports. | [omnyssh][omnyssh], [WindTerm][windterm]; [conghuahuadan][cg-sp]. | S |
-| PL.3 | **Light theme** for the whole app, following the system setting. | [conghuahuadan][cg-sp]. | M |
+| PL.3 ✅ | **Light theme** for the whole app, following the system setting. | [conghuahuadan][cg-sp]. | M |
 | PL.4 | **Tray and window:** close to tray (keeping tunnels and forwards running, listed in the tray menu), remember window position and size, and an optional drop-down terminal on a global hotkey (via the desktop portal on Wayland, where available). | [conghuahuadan][cg-sp]; [Tabby][tabby], [electerm][electerm]. | M |
 | PL.5 ✅ | **Terminal hardening:** cap oversized escape sequences (OSC/DCS) and check xterm.js's limits; OSC 52 clipboard writes stay off, or ask (app rule 8). | [igorls/shellport][ig-sp]. | S |
 | PL.6 ✅ | **Test hook in development builds:** read the terminal grid and send input from tests (`dev/app-test.mjs`). Never in release builds; CI and releases check. | [igorls/shellport][ig-sp]. | S |

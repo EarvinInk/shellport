@@ -1,4 +1,5 @@
 mod activity;
+mod appearance;
 mod backup;
 mod clipboard;
 mod commands;
@@ -77,6 +78,8 @@ pub fn run() {
         .setup(|app| {
             spawn_auto_lock(app.handle().clone());
             lockdown::watch_session(app.handle());
+            appearance::watch(app.handle());
+            appearance::apply(app.handle());
             local_edit::clean_leftovers();
             tray::refresh(app.handle());
             #[cfg(all(debug_assertions, unix))]
@@ -194,6 +197,7 @@ pub fn run() {
             commands::docker_image_pull,
             commands::docker_project_action,
             commands::docker_logs_multi,
+            commands::system_dark,
             commands::system_info,
             commands::settings_get,
             commands::settings_save,

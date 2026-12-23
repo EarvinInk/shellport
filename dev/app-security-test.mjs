@@ -115,7 +115,7 @@ check("the window can't be sent to another page", async () => {
 check("modes a program left on end with its session", async () => {
   await print("\x1b[?1049h\x1b[?2004h\x1b[?1003h\x1b[?25l");
   await app.input("exit\r");
-  await app.waitScreen("session ended");
+  await app.waitScreen("session ended").catch(async (e) => must(false, `${e.message}; the screen shows ${JSON.stringify((await text()).trim().slice(-300))}`));
   const m = await app.js("const t = window.__shellportTerminals.get(hook.store.getState().activeTab); return [t.modes.bracketedPasteMode, t.modes.mouseTrackingMode, t.buffer.active.type]");
   must(JSON.stringify(m) === '[false,"none","normal"]', JSON.stringify(m));
 });
@@ -168,8 +168,22 @@ check("streamer mode covers names in lists, terminals, fields and tooltips", asy
     const id = execFileSync("wmctrl", ["-lp"], { encoding: "utf8" }).split("\n").map((l) => l.split(/\s+/)).find((l) => l[2] === String(app.pid))?.[0];
     if (id) execFileSync("import", ["-window", id, process.argv[process.argv.indexOf("--shot") + 1]]);
   }
-  await app.js("const s = hook.store.getState(); s.setHostEditor(s.hosts[0])");
+  // Every painted frame counts: a name must not show even for a moment. (A
+  // single look from outside can fall between a change and its covering, which
+  // the browser finishes before it paints.)
+  await app.js(`const w = (window.__fields = { frames: 0, shown: [], stop: false });
+    const look = () => {
+      const f = [...document.querySelectorAll("input")].filter((i) => ["shop-eu.example.net", "marta"].includes(i.value));
+      if (f.length) w.frames++;
+      for (const i of f) if (!i.hasAttribute("data-covered")) w.shown.push(i.value);
+      if (!w.stop) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+    const s = hook.store.getState(); s.setHostEditor(s.hosts[0])`);
   await app.waitText("Hostname / IP");
+  const w = await until("some frames with the fields", () => app.js("return window.__fields.frames > 5 && window.__fields"));
+  must(w.shown.length === 0, `shown uncovered: ${w.shown}`);
+  await app.js("window.__fields.stop = true");
   const f = await app.js("return [...document.querySelectorAll('input[data-covered]')].map((i) => [i.value, getComputedStyle(i).webkitTextSecurity])");
   must(f.some(([v, s]) => v === "shop-eu.example.net" && s === "disc") && f.some(([v]) => v === "marta"), JSON.stringify(f));
   await app.js("hook.store.getState().setHostEditor(null)");

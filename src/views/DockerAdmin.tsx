@@ -89,7 +89,7 @@ export function SystemPanel({ endpoint, active }: { endpoint: string; active: bo
             <Loader2 size={14} className="animate-spin" /> Measuring…
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 @[760px]:grid-cols-4">
             {rows.map((r) => {
               const pct = r.size && r.reclaimable != null && r.size > 0 ? Math.min(100, (r.reclaimable / r.size) * 100) : null;
               return (
@@ -246,14 +246,14 @@ export function VolumesPanel({ endpoint, active, filter }: { endpoint: string; a
         <table className="w-full table-fixed text-sm">
           <colgroup>
             <col />
-            <col className="w-40" />
+            <col className="hidden w-40 @[680px]:table-column" />
             <col className="w-[30%]" />
             <col className="w-24" />
           </colgroup>
-          <thead className="sticky top-0 z-10 bg-surface-0 text-left text-[11px] uppercase tracking-wider text-fg-subtle shadow-[0_1px_0_var(--color-border)]">
+          <thead className="sticky top-0 z-10 bg-surface-0 text-left text-2xs uppercase tracking-wider text-fg-subtle shadow-[0_1px_0_var(--color-border)]">
             <tr>
               <th className="py-2.5 pl-5 font-medium">Volume</th>
-              <th className="px-3 font-medium">Project</th>
+              <th className="hidden px-3 font-medium @[680px]:table-cell">Project</th>
               <th className="px-3 font-medium">Used by</th>
               <th className="pr-5 text-right font-medium">Actions</th>
             </tr>
@@ -263,19 +263,19 @@ export function VolumesPanel({ endpoint, active, filter }: { endpoint: string; a
               <tr key={v.name} className="border-b border-border/50 hover:bg-surface-2">
                 <td className="py-2.5 pl-5 pr-3">
                   <div className="flex items-center gap-3">
-                    <Database size={14} className={v.usedBy.length ? "text-sky-400" : "text-fg-subtle"} />
+                    <Database size={14} className={v.usedBy.length ? "text-info" : "text-fg-subtle"} />
                     <div className="min-w-0">
                       <div className="truncate font-medium" title={v.name}>
                         {v.anonymous ? `${v.name.slice(0, 12)}…` : v.name}
                         {v.anonymous && <span className="ml-2 text-xs font-normal text-fg-subtle">anonymous</span>}
                       </div>
-                      <div className="truncate font-mono text-[11px] text-fg-subtle" title={v.mountpoint}>
+                      <div className="truncate font-mono text-2xs text-fg-subtle" title={v.mountpoint}>
                         {v.driver} · {v.mountpoint}
                       </div>
                     </div>
                   </div>
                 </td>
-                <td className="truncate px-3 text-fg-muted">{v.project ?? "—"}</td>
+                <td className="hidden truncate px-3 text-fg-muted @[680px]:table-cell" title={v.project ?? undefined}>{v.project ?? "—"}</td>
                 <td className="px-3">
                   {v.usedBy.length ? (
                     <div className="truncate text-fg-muted" title={v.usedBy.join(", ")}>
@@ -412,16 +412,16 @@ export function NetworksPanel({ endpoint, active, filter }: { endpoint: string; 
       <table className="w-full table-fixed text-sm">
         <colgroup>
           <col />
-          <col className="w-28" />
-          <col className="w-44" />
+          <col className="hidden w-32 @[820px]:table-column" />
+          <col className="hidden w-44 @[700px]:table-column" />
           <col className="w-[30%]" />
           <col className="w-24" />
         </colgroup>
-        <thead className="sticky top-0 z-10 bg-surface-0 text-left text-[11px] uppercase tracking-wider text-fg-subtle shadow-[0_1px_0_var(--color-border)]">
+        <thead className="sticky top-0 z-10 bg-surface-0 text-left text-2xs uppercase tracking-wider text-fg-subtle shadow-[0_1px_0_var(--color-border)]">
           <tr>
             <th className="py-2.5 pl-5 font-medium">Network</th>
-            <th className="px-3 font-medium">Driver</th>
-            <th className="px-3 font-medium">Subnet</th>
+            <th className="hidden px-3 font-medium @[820px]:table-cell">Driver</th>
+            <th className="hidden px-3 font-medium @[700px]:table-cell">Subnet</th>
             <th className="px-3 font-medium">Containers</th>
             <th className="pr-5 text-right font-medium">Actions</th>
           </tr>
@@ -431,27 +431,27 @@ export function NetworksPanel({ endpoint, active, filter }: { endpoint: string; 
             <tr key={n.id} className="border-b border-border/50 hover:bg-surface-2">
               <td className="py-2.5 pl-5 pr-3">
                 <div className="flex items-center gap-3">
-                  <Network size={14} className={n.containers.length ? "text-sky-400" : "text-fg-subtle"} />
+                  <Network size={14} className={n.containers.length ? "text-info" : "text-fg-subtle"} />
                   <div className="min-w-0">
-                    <div className="truncate font-medium">
+                    <div className="truncate font-medium" title={`${n.name}\n${n.driver}${n.subnet ? ` · ${n.subnet}` : ""}`}>
                       {n.name}
                       {n.builtin && <span className="ml-2 text-xs font-normal text-fg-subtle">built-in</span>}
                       {n.internal && <span className="ml-2 text-xs font-normal text-warn">internal</span>}
                     </div>
-                    <div className="truncate font-mono text-[11px] text-fg-subtle">
+                    <div className="truncate font-mono text-2xs text-fg-subtle" title={n.project ?? undefined}>
                       {n.id.slice(0, 12)}
                       {n.project ? ` · ${n.project}` : ""}
                     </div>
                   </div>
                 </div>
               </td>
-              <td className="px-3 text-fg-muted">
+              <td className="hidden px-3 text-fg-muted @[820px]:table-cell">
                 {n.driver}
                 <span className="text-fg-subtle"> · {n.scope}</span>
               </td>
-              <td className="px-3 font-mono text-xs text-fg-muted">
+              <td className="hidden px-3 font-mono text-xs text-fg-muted @[700px]:table-cell">
                 {n.subnet ?? "—"}
-                {n.gateway && <div className="text-[11px] text-fg-subtle">gw {n.gateway}</div>}
+                {n.gateway && <div className="text-2xs text-fg-subtle">gw {n.gateway}</div>}
               </td>
               <td className="px-3">
                 {n.containers.length ? (

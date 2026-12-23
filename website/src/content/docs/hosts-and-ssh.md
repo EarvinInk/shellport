@@ -7,7 +7,7 @@ order: 10
 
 ## Terminals
 
-- Tabbed **SSH** and **local** terminals with search and four colour themes.
+- Tabbed **SSH** and **local** terminals with search, light and dark colours.
 - **Hide the sidebar** with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> when you want the whole window for the terminal.
 - Links in terminal output open in your browser only after you confirm, and only `http(s)` links.
 

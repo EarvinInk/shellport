@@ -33,7 +33,7 @@ function CellView({ c }: { c: Cell }) {
     case "bool":
       return <span className={c.v ? "text-ok" : "text-fg-muted"}>{c.v ? "true" : "false"}</span>;
     case "json":
-      return <span className="text-accent">{c.v}</span>;
+      return <span className="text-accent-fg">{c.v}</span>;
     default:
       return <>{String(c.v)}</>;
   }
@@ -312,7 +312,7 @@ export function ResultGrid({
                 <span className="flex items-center gap-1 overflow-hidden">
                   <span className="truncate">{c.name}</span>
                   {c.typeName && <span className="truncate font-normal text-fg-subtle">{c.typeName}</span>}
-                  {sort?.col === i && (sort.dir === 1 ? <ArrowUp size={11} className="shrink-0 text-accent" /> : <ArrowDown size={11} className="shrink-0 text-accent" />)}
+                  {sort?.col === i && (sort.dir === 1 ? <ArrowUp size={11} className="shrink-0 text-accent-fg" /> : <ArrowDown size={11} className="shrink-0 text-accent-fg" />)}
                 </span>
                 <span
                   className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize hover:bg-accent/40"
@@ -346,7 +346,7 @@ export function ResultGrid({
                 className={clsx(selected.has(ri) ? "bg-accent/10" : gone ? "bg-danger/10" : isNew ? "bg-ok/10" : "hover:bg-surface-2", gone && "text-fg-subtle line-through")}
               >
                 <td
-                  className={clsx("cursor-pointer border-b border-r border-border px-2 py-0.5 text-right hover:text-fg", selected.has(ri) ? "text-accent" : "text-fg-subtle")}
+                  className={clsx("cursor-pointer border-b border-r border-border px-2 py-0.5 text-right hover:text-fg", selected.has(ri) ? "text-accent-fg" : "text-fg-subtle")}
                   title="Click to select the row; Ctrl or Shift for more"
                   onClick={(e) => pickRow(e, dr)}
                 >

@@ -101,7 +101,7 @@ function inline(s: string): ReactNode {
     else {
       const [, label, url] = t.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/)!;
       out.push(
-        <button key={k++} className="text-accent underline underline-offset-2 hover:text-accent-strong cursor-pointer" onClick={() => openLink(url)} title={url}>
+        <button key={k++} className="text-accent-fg underline underline-offset-2 hover:text-accent-strong cursor-pointer" onClick={() => openLink(url)} title={url}>
           {label}
         </button>,
       );

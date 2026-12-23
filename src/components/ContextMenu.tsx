@@ -8,7 +8,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
   useEffect(() => {
     // Keep the menu inside the window.
     const r = ref.current?.getBoundingClientRect();
-    if (r) setPos({ x: Math.min(x, window.innerWidth - r.width - 8), y: Math.min(y, window.innerHeight - r.height - 8) });
+    if (r) setPos({ x: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), y: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
     ref.current?.querySelector("button")?.focus();
     const close = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key !== "Escape") return;
@@ -25,7 +25,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
     };
   }, [x, y, onClose]);
   return (
-    <div ref={ref} role="menu" className="fixed z-50 min-w-44 rounded-lg border border-border bg-surface-2 p-1 shadow-2xl" style={{ left: pos.x, top: pos.y }}>
+    <div ref={ref} role="menu" className="fixed z-50 max-h-[calc(100vh-16px)] min-w-44 max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-border bg-surface-2 p-1 shadow-2xl" style={{ left: pos.x, top: pos.y }}>
       {items.map((it) => (
         <button
           key={it.label}

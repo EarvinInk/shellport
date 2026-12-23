@@ -8,27 +8,121 @@
   --color-surface-3: #1e2531;
   --color-surface-4: #283142;
   --color-border: #232b38;
+  /* Edges of things you can click or type in. */
+  --color-edge: #3a4558;
   --color-fg: #e4e8ef;
-  --color-fg-muted: #9aa4b5;
-  --color-fg-subtle: #646f82;
+  --color-fg-muted: #a7b1c2;
+  --color-fg-subtle: #8b96a9;
+  /* Fills and lines; text in the accent colour uses accent-fg. */
   --color-accent: #8b5cf6;
   --color-accent-strong: #7c3aed;
+  --color-accent-stronger: #6d28d9;
+  --color-accent-fg: #a88bfa;
   --color-ok: #22c55e;
   --color-warn: #f59e0b;
-  --color-danger: #f43f5e;
+  --color-danger: #fb6f86;
+  --color-info: #38bdf8;
+  /* Text sizes in pixels: rem here is 14px, which makes the defaults too small. */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 12px;
+  --text-xs--line-height: 1.4;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.45;
   --font-sans: "Inter", "Cantarell", "Noto Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace;
 }
 
 :root {
   color-scheme: dark;
+  --syntax-keyword: #c792ea;
+  --syntax-string: #a5d6a7;
+  --syntax-number: #f8c555;
+  --syntax-function: #82aaff;
+  --syntax-type: #ffcb6b;
+  --syntax-property: #80cbc4;
+  --syntax-definition: #f78c6c;
+  --syntax-meta: #89ddff;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-surface-0: #ffffff;
+  --color-surface-1: #f5f6f9;
+  --color-surface-2: #fcfcfe;
+  --color-surface-3: #e8ebf1;
+  --color-surface-4: #d9dee8;
+  --color-border: #d5dae3;
+  --color-edge: #9aa5b8;
+  --color-fg: #1a212e;
+  --color-fg-muted: #465063;
+  --color-fg-subtle: #596476;
+  --color-accent: #7c3aed;
+  --color-accent-strong: #7c3aed;
+  --color-accent-stronger: #6025c0;
+  --color-accent-fg: #6527cf;
+  --color-ok: #136c34;
+  --color-warn: #8a4b04;
+  --color-danger: #b4123c;
+  --color-info: #0369a1;
+  --syntax-keyword: #7c2fb8;
+  --syntax-string: #1b6e37;
+  --syntax-number: #96510a;
+  --syntax-function: #1d54c4;
+  --syntax-type: #7d5a00;
+  --syntax-property: #0b6b6b;
+  --syntax-definition: #b0400f;
+  --syntax-meta: #0a648c;
+}
+
+@layer base {
+  /* WebKitGTK blends subpixel text twice inside scrolling areas, which makes
+     it look bold there and normal elsewhere. Grayscale text is even. */
+  * {
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Where the keyboard is. */
+  :is(button, a, select, summary, [tabindex]:not([tabindex="-1"]), input[type="checkbox"]):focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+  /* WebKitGTK draws white checkboxes in the dark theme. */
+  input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--color-edge);
+    border-radius: 4px;
+    background: var(--color-surface-1) center / 12px no-repeat;
+    cursor: pointer;
+  }
+  input[type="checkbox"]:checked {
+    border-color: var(--color-accent-strong);
+    background-color: var(--color-accent-strong);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  }
+  input[type="checkbox"]:indeterminate {
+    border-color: var(--color-accent-strong);
+    background-color: var(--color-accent-strong);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+  }
+  input[type="checkbox"]:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  /* Icons keep their size when a row gets tight. */
+  .lucide {
+    flex-shrink: 0;
+  }
 }
 
 /* WebKitGTK draws native (light) <select>s; replace with themed ones. */
 select {
   appearance: none;
   -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239aa4b5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237d889b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.5rem center;
   padding-right: 1.75rem !important;
@@ -73,5 +167,5 @@ select[data-covered] {
 .cm-private,
 .cm-private * {
   color: transparent !important;
-  background-color: #3a4456 !important;
+  background-color: var(--color-edge) !important;
 }

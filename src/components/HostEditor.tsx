@@ -179,7 +179,7 @@ export function HostEditor() {
                       title={c || "No color"}
                       className={
                         "h-6 w-6 rounded-full border cursor-pointer transition " +
-                        (selected ? "border-fg ring-2 ring-fg/40 ring-offset-2 ring-offset-surface-2" : "border-border hover:scale-110")
+                        (selected ? "border-fg ring-2 ring-fg/40 ring-offset-2 ring-offset-surface-2" : (c ? "border-border" : "border-edge") + " hover:scale-110")
                       }
                       style={{ background: c || "transparent" }}
                     />
@@ -432,7 +432,7 @@ export function HostEditor() {
                     </>
                   )}
                   <label className="flex h-9 items-center justify-center">
-                    <input type="checkbox" className="h-4 w-4 accent-[var(--color-accent)]" checked={f.autoStart} onChange={(e) => updateFwd(i, { autoStart: e.target.checked })} />
+                    <input type="checkbox" className="h-4 w-4" checked={f.autoStart} onChange={(e) => updateFwd(i, { autoStart: e.target.checked })} />
                   </label>
                   <IconButton title="Remove" onClick={() => set("forwards", h.forwards.filter((_, j) => j !== i))}>
                     <Trash2 size={14} />

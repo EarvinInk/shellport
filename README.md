@@ -37,7 +37,7 @@ Terminals, file transfers, containers, databases and an encrypted secrets vault,
 
 ### Terminals and saved hosts
 
-- Tabbed **SSH** and **local** terminals with search and four colour themes.
+- Tabbed **SSH** and **local** terminals with search, light and dark colours.
 - **Reconnects on its own** after sleep, Wi-Fi changes or server restarts (per host: reconnect, ask, or close the tab).
 - Optional **tmux sessions** per host, so programs keep running through a dropped connection and reconnecting picks up where you left off.
 - Stays responsive when a command floods the terminal with output.
@@ -192,7 +192,7 @@ It should print `OK` next to the file you downloaded.
 5. **Manage containers.** Click the **cube** icon on the left, then pick **Local** or any SSH host.
 6. **Open a database.** Click the **cylinder** icon on the left, then **+**. Enter the database host as the SSH server sees it (often `127.0.0.1`), pick the SSH host under *SSH tunnel*, and click **Test connection**. Double-click the saved entry to browse tables and run SQL.
 7. **Forward a port.** Hover a host, click the **⇄** icon and add a forward, e.g. local `15432` → `127.0.0.1:5432` to reach a remote database.
-8. **Make it yours.** Theme, font, cursor, auto-lock time and more are under **Settings** (gear icon).
+8. **Make it yours.** Light or dark theme, interface size, font, cursor, auto-lock time and more are under **Settings** (gear icon).
 
 ## Keyboard shortcuts
 

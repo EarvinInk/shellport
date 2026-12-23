@@ -166,7 +166,7 @@ export function KeySetup({ h, save, onDone }: { h: Host; save: () => Promise<Hos
   };
   return (
     <div className="flex items-center gap-3 rounded-lg border border-border bg-surface-1 px-3 py-2.5">
-      <KeyRound size={15} className="shrink-0 text-accent" />
+      <KeyRound size={15} className="shrink-0 text-accent-fg" />
       <span className="flex-1 text-xs text-fg-muted">Switch to key login: makes a key in the vault and adds it to the server, using the login above once.</span>
       <Button size="sm" onClick={run} disabled={busy || !h.hostname}>
         {busy ? "Setting up…" : "Set up key login"}
@@ -247,7 +247,7 @@ export function AlgorithmFields({ value, onChange }: { value?: Algorithms; onCha
                     <span className="min-w-0 flex-1 truncate font-mono" title={x.name}>
                       {x.name}
                     </span>
-                    <span className={clsx("text-[10px]", RISK[x.risk][1])}>{RISK[x.risk][0]}</span>
+                    <span className={clsx("text-2xs", RISK[x.risk][1])}>{RISK[x.risk][0]}</span>
                   </label>
                 );
               })}

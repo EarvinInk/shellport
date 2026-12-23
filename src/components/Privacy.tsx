@@ -34,7 +34,7 @@ export function StreamerMode() {
   return (
     <button
       title="Streamer mode: addresses, host names and user names are covered. Click to turn it off."
-      className="mb-1 mr-1 flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs hover:bg-surface-3 cursor-pointer text-accent"
+      className="mb-1 mr-1 flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-xs hover:bg-surface-3 cursor-pointer text-accent-fg"
       onClick={() => toggleStreamer()}
     >
       <EyeOff size={13} /> Streaming

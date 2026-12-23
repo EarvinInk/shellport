@@ -175,7 +175,7 @@ export function ResultPane({
     <>
       {editing && (
         <div className="flex shrink-0 items-center gap-2 border-b border-border bg-surface-1 px-3 py-1.5 text-xs" role="status">
-          <Pencil size={12} className="shrink-0 text-accent" />
+          <Pencil size={12} className="shrink-0 text-accent-fg" />
           <span className="min-w-0 flex-1 truncate">
             Editing <span className="font-medium">{source?.table}</span>
             <span className="text-fg-subtle">{count ? ` · ${plural(count, "unsaved change")}` : " · Enter or double-click a cell to change it, Delete sets NULL"}</span>
@@ -204,11 +204,11 @@ export function ResultPane({
       <div className="flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface-1 px-3 text-xs text-fg-muted">
         {running && <Loader2 size={12} className="animate-spin" />}
         <span className="shrink-0">{hasRows ? plural(r.rows.length, "row") : `${plural(r.rowsAffected ?? 0, "row")} affected`}</span>
-        {picked.length > 0 && <span className="shrink-0 text-accent">{picked.length.toLocaleString()} selected</span>}
+        {picked.length > 0 && <span className="shrink-0 text-accent-fg">{picked.length.toLocaleString()} selected</span>}
         {r.truncated && <span className="shrink-0 text-warn">Stopped at the row limit; more rows exist</span>}
         <span className="shrink-0">{out.elapsedMs} ms</span>
         {out.notices.length > 0 && (
-          <span className="truncate text-accent" title={out.notices.join("\n")}>
+          <span className="truncate text-accent-fg" title={out.notices.join("\n")}>
             {out.notices[out.notices.length - 1]}
             {out.notices.length > 1 ? ` (+${out.notices.length - 1})` : ""}
           </span>
@@ -286,11 +286,11 @@ function CopyMenu({ label, onCopy, onExport }: { label: string; onCopy: (f: RowF
         <div role="menu" className="absolute bottom-full right-0 z-30 mb-1 w-80 rounded-lg border border-border bg-surface-2 p-2 shadow-2xl">
           <div className="grid grid-cols-2 gap-x-2">
             <div className="flex flex-col">
-              <span className="px-2.5 pb-1 text-[11px] text-fg-subtle">Copy {label}</span>
+              <span className="px-2.5 pb-1 text-2xs text-fg-subtle">Copy {label}</span>
               {FORMATS.map((f) => item(f.label, () => onCopy(f.id)))}
             </div>
             <div className="flex flex-col">
-              <span className="px-2.5 pb-1 text-[11px] text-fg-subtle">Save to a file</span>
+              <span className="px-2.5 pb-1 text-2xs text-fg-subtle">Save to a file</span>
               {FORMATS.map((f) => item(`${f.label}…`, () => onExport(f.id)))}
             </div>
           </div>

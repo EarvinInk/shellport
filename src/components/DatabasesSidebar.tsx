@@ -48,7 +48,7 @@ export function DatabasesSidebar() {
         )}
         {groups.map(([g, list]) => (
           <div key={g} className="mb-2">
-            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle">{g}</div>
+            <div className="px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-fg-subtle">{g}</div>
             {list.map((d) => (
               <DbRow key={d.id} d={d} />
             ))}
@@ -92,12 +92,12 @@ function DbRow({ d }: { d: DbProfile }) {
           <span className="truncate">{d.name}</span>
           {production && <ProdBadge />}
           {via && (
-            <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-accent" title={`Through SSH host ${via}`}>
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-2xs text-accent-fg" title={`Through SSH host ${via}`}>
               <Network size={10} /> {via}
             </span>
           )}
         </div>
-        <div className="truncate text-[11px] text-fg-subtle">
+        <div className="truncate text-2xs text-fg-subtle">
           {engine?.label ?? d.engine} · {d.username ? `${d.username}@` : ""}
           {d.host}
           {!engine?.file && d.port !== engine?.defaultPort ? `:${d.port}` : ""}

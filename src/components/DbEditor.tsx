@@ -205,7 +205,7 @@ export function DbEditor() {
                       title={c || "No color"}
                       className={
                         "h-6 w-6 rounded-full border cursor-pointer transition " +
-                        (selected ? "border-fg ring-2 ring-fg/40 ring-offset-2 ring-offset-surface-2" : "border-border hover:scale-110")
+                        (selected ? "border-fg ring-2 ring-fg/40 ring-offset-2 ring-offset-surface-2" : (c ? "border-border" : "border-edge") + " hover:scale-110")
                       }
                       style={{ background: c || "transparent" }}
                     />
