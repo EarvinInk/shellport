@@ -216,6 +216,33 @@ impl Algorithms {
 mod tests {
     use super::*;
 
+    /// russh leaves these key types out without an error at build time when
+    /// its optional parts are missing from Cargo.toml.
+    #[test]
+    fn keys_with_a_passphrase_open() {
+        let d = tempfile::tempdir().unwrap();
+        for (kind, format) in [
+            ("ed25519", "RFC4716"),
+            ("ecdsa", "RFC4716"),
+            ("rsa", "RFC4716"),
+            ("ecdsa", "PKCS8"),
+            ("rsa", "PEM"),
+        ] {
+            let f = d.path().join(format!("{kind}-{format}"));
+            let made = std::process::Command::new("ssh-keygen")
+                .args(["-q", "-t", kind, "-m", format, "-N", "test-phrase", "-f"])
+                .arg(&f)
+                .status()
+                .unwrap();
+            assert!(made.success(), "{kind} {format}");
+            let open = |p| russh::keys::load_secret_key(&f, p);
+            if let Err(e) = open(Some("test-phrase")) {
+                panic!("{kind} {format}: {e}");
+            }
+            assert!(open(Some("wrong")).is_err(), "{kind} {format}");
+        }
+    }
+
     fn names<T: AsRef<str>>(v: &[T]) -> Vec<&str> {
         v.iter().map(|n| n.as_ref()).collect()
     }

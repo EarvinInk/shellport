@@ -388,14 +388,16 @@ impl DockerBackend {
         match self {
             DockerBackend::Api { docker, .. } => {
                 match action {
-                    Action::Start => docker.start_container(id, None).await?,
+                    Action::Start => {
+                        docker.start_container(id, None).await?;
+                    }
                     Action::Stop => {
                         docker
                             .stop_container(
                                 id,
                                 Some(StopContainerOptionsBuilder::new().t(10).build()),
                             )
-                            .await?
+                            .await?;
                     }
                     Action::Restart => {
                         docker

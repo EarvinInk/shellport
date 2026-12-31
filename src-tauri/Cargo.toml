@@ -25,9 +25,16 @@ tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
-russh = { version = "0.65", default-features = false, features = ["ring", "flate2", "rsa", "des"] }
+# russh's optional parts are listed one by one: without them, algorithms, ECDSA
+# keys and keys with a passphrase would stop working.
+russh = { version = "0.66", default-features = false, features = [
+  "ring", "flate2", "rsa", "des",
+  "cipher-aes-cbc", "cipher-aes-ctr", "cipher-aes-gcm",
+  "kex-dh", "kex-ecdh", "kex-mlkem",
+  "key-ecdsa", "key-encryption", "hash-sha1",
+] }
 russh-sftp = "4"
-bollard = "0.21"
+bollard = "0.22"
 portable-pty = "0.9"
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 argon2 = "0.6"
