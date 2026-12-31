@@ -140,6 +140,29 @@ pub(crate) async fn bridge(conn: Arc<SshConn>, remote_socket: String) -> Result<
     Ok((docker, b))
 }
 
+/// The socket behind "Local": `DOCKER_HOST` if it names one, else the system's.
+/// Not bollard's defaults: they follow the `docker` command's selected context,
+/// which may be a Docker Desktop that isn't running, or another computer.
+fn local_socket(docker_host: Option<&str>) -> &str {
+    docker_host
+        .filter(|h| h.starts_with("unix://"))
+        .unwrap_or("unix:///var/run/docker.sock")
+}
+
+async fn connect_local() -> Result<Docker> {
+    let host = std::env::var("DOCKER_HOST").ok();
+    let docker =
+        Docker::connect_with_unix(local_socket(host.as_deref()), 120, API_DEFAULT_VERSION)?;
+    agree(docker).await
+}
+
+/// Use an API version the server knows: it refuses newer ones.
+async fn agree(docker: Docker) -> Result<Docker> {
+    let docker = docker.negotiate_version().await?;
+    docker.ping().await?;
+    Ok(docker)
+}
+
 /// Resolve (and cache) the backend for an endpoint id: "local" or a host id,
 /// after `podman:` for Podman.
 pub async fn backend(app: &AppHandle, endpoint: &str) -> Result<Arc<DockerBackend>> {
@@ -173,8 +196,7 @@ pub async fn backend(app: &AppHandle, endpoint: &str) -> Result<Arc<DockerBacken
             service,
         }
     } else if endpoint == LOCAL {
-        let docker = Docker::connect_with_local_defaults()?;
-        docker.ping().await.context(
+        let docker = connect_local().await.context(
             "cannot reach the local Docker daemon (is it running and is your user in the `docker` group?)",
         )?;
         DockerBackend::Api {
@@ -192,7 +214,8 @@ pub async fn backend(app: &AppHandle, endpoint: &str) -> Result<Arc<DockerBacken
             .unwrap_or_else(|| "/var/run/docker.sock".into());
         let api = async {
             let (docker, bridge) = bridge(conn.clone(), socket.clone()).await?;
-            tokio::time::timeout(std::time::Duration::from_secs(8), docker.ping()).await??;
+            let docker =
+                tokio::time::timeout(std::time::Duration::from_secs(8), agree(docker)).await??;
             anyhow::Ok(DockerBackend::Api {
                 docker,
                 _bridge: Some(bridge),
@@ -598,4 +621,70 @@ pub fn ensure_endpoint(endpoint: &str) -> Result<()> {
         return Err(anyhow!("no Docker endpoint selected"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod connect_tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn local_is_the_system_socket_unless_told_otherwise() {
+        let system = "unix:///var/run/docker.sock";
+        assert_eq!(local_socket(None), system);
+        assert_eq!(local_socket(Some("tcp://10.0.0.1:2375")), system);
+        assert_eq!(local_socket(Some("unix:///x.sock")), "unix:///x.sock");
+    }
+
+    /// Docker 24 speaks API 1.43 at most.
+    #[tokio::test]
+    async fn older_servers_get_a_version_they_know() {
+        let d = tempfile::tempdir().unwrap();
+        let sock = d.path().join("d.sock");
+        let l = tokio::net::UnixListener::bind(&sock).unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = l.accept().await {
+                tokio::spawn(async move {
+                    let mut b = [0u8; 4096];
+                    while let Ok(n) = s.read(&mut b).await {
+                        if n == 0 {
+                            break;
+                        }
+                        let req = String::from_utf8_lossy(&b[..n]).to_string();
+                        let path = req.split(' ').nth(1).unwrap_or("");
+                        let (status, body) = if path.ends_with("/version") {
+                            ("200 OK", r#"{"ApiVersion":"1.43","MinAPIVersion":"1.12"}"#)
+                        } else if path.starts_with("/v1.") && !path.starts_with("/v1.43/") {
+                            ("400 Bad Request", r#"{"message":"client is too new"}"#)
+                        } else {
+                            ("200 OK", "[]")
+                        };
+                        let r = format!(
+                            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                            body.len()
+                        );
+                        let _ = s.write_all(r.as_bytes()).await;
+                    }
+                });
+            }
+        });
+        let pinned =
+            Docker::connect_with_unix(sock.to_str().unwrap(), 5, API_DEFAULT_VERSION).unwrap();
+        assert!(pinned.list_containers(None).await.is_err());
+        let docker = agree(pinned).await.unwrap();
+        assert_eq!(docker.client_version().minor_version, 43);
+        docker.list_containers(None).await.unwrap();
+    }
+
+    /// Only reads: cargo test --lib docker::connect_tests::live -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore = "needs a local Docker daemon"]
+    async fn live_local_docker() {
+        let docker = connect_local().await.unwrap();
+        let all = bollard::query_parameters::ListContainersOptionsBuilder::new()
+            .all(true)
+            .build();
+        let n = docker.list_containers(Some(all)).await.unwrap().len();
+        println!("ok: API {}, {n} containers", docker.client_version());
+    }
 }
